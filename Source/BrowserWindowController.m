@@ -156,13 +156,20 @@ static NSMutableArray *sWindows = nil;
     [_status setAutoresizingMask:NSViewWidthSizable | NSViewMaxYMargin];
     [cv addSubview:_status];
 
-    /* --- tabs fill the rest --- */
+    /* --- the tabs (TabStrip.h), then the pages fill the rest --- */
+    CGFloat stripH = [TabStrip height];
     _tabView = [[NSTabView alloc] initWithFrame:
         NSMakeRect(0, STATUS_HEIGHT,
-                   NSWidth(b), NSHeight(b) - BAR_HEIGHT - STATUS_HEIGHT)];
+                   NSWidth(b), NSHeight(b) - BAR_HEIGHT - STATUS_HEIGHT - stripH)];
+    [_tabView setTabViewType:NSNoTabsNoBorder];
     [_tabView setAutoresizingMask:NSViewWidthSizable | NSViewHeightSizable];
     [_tabView setDelegate:(id)self];
     [cv addSubview:_tabView];
+    _tabStrip = [[TabStrip alloc] initWithFrame:
+        NSMakeRect(0, NSMaxY(b) - BAR_HEIGHT - stripH, NSWidth(b), stripH)
+                                        tabView:_tabView controller:self];
+    [_tabStrip setAutoresizingMask:NSViewWidthSizable | NSViewMinYMargin];
+    [cv addSubview:_tabStrip];
 
     /* The star and the address suggestions. */
     BHInstallInWindow(self, _barView, _urlField, _tabView);
@@ -176,6 +183,7 @@ static NSMutableArray *sWindows = nil;
 
 - (void)dealloc
 {
+    [_tabStrip release];
     [_tabs release];
     [_window release];
     [_downloadStatus release];
@@ -333,6 +341,8 @@ static NSMutableArray *sWindows = nil;
 - (void)tabDidChangeState:(BrowserTab *)tab
 {
     BrowserTab *cur = [self _currentTab];
+
+    [_tabStrip setNeedsDisplay:YES];
     if (tab && tab != cur)
         return;  /* background tab: only its label needed updating */
 

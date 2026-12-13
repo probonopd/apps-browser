@@ -5,6 +5,7 @@
 
 #import <AppKit/AppKit.h>
 #import "LoadingBar.h"
+#import "TabStrip.h"
 
 @class BrowserTab;
 
@@ -12,6 +13,7 @@
 {
     NSWindow            *_window;
     NSTabView           *_tabView;
+    TabStrip            *_tabStrip;
     NSView              *_barView;
     NSButton            *_backButton;
     NSButton            *_forwardButton;
