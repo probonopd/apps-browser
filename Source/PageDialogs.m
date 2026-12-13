@@ -59,6 +59,7 @@ static NSTextField *labelWithText(NSString *text, NSFont *font, CGFloat width)
    "secure". Returns their texts, or nil when cancelled. */
 + (NSArray *)askWithTitle:(NSString *)title message:(NSString *)message
                    fields:(NSArray *)fields okTitle:(NSString *)okTitle
+                 onWindow:(NSWindow *)window
 {
     CGFloat w = METRICS_ALERT_MIN_WIDTH, inner = w - 2 * METRICS_CONTENT_SIDE_MARGIN;
     NSMutableArray *views = [NSMutableArray array];   /* bottom to top */
@@ -126,10 +127,18 @@ static NSTextField *labelWithText(NSString *text, NSFont *font, CGFloat width)
         [[inputs objectAtIndex:i] setNextKeyView:
             [inputs objectAtIndex:(i + 1) % [inputs count]]];
     }
-    [panel center];
+    [panel setReleasedWhenClosed:NO];
     [panel makeFirstResponder:[inputs objectAtIndex:0]];
     [[inputs objectAtIndex:0] selectText:nil];
-    [NSApp runModalForWindow:panel];
+    /* A sheet on the page's window, so it is clear which page asks. Here
+       beginSheet: returns only once the sheet is answered. */
+    if (window) {
+        [NSApp beginSheet:panel modalForWindow:window modalDelegate:nil
+           didEndSelector:NULL contextInfo:NULL];
+    } else {
+        [panel center];
+        [NSApp runModalForWindow:panel];
+    }
     if (panel->ok) {
         answers = [NSMutableArray array];
         for (NSTextField *input in inputs) {
@@ -143,6 +152,37 @@ static NSTextField *labelWithText(NSString *text, NSFont *font, CGFloat width)
 
 @end
 
+/* NSAlert as a sheet on window, answered before this returns: here
+   beginSheetModalForWindow: runs the sheet to its end. */
+@interface AlertSheetResult : NSObject
+{
+@public
+    NSInteger code;
+}
+@end
+
+@implementation AlertSheetResult
+- (void)alertDidEnd:(NSAlert *)alert returnCode:(NSInteger)c contextInfo:(void *)info
+{
+    (void)alert;
+    (void)info;
+    code = c;
+}
+@end
+
+static NSInteger runAlertSheet(NSAlert *alert, NSWindow *window)
+{
+    AlertSheetResult *r = [[[AlertSheetResult alloc] init] autorelease];
+
+    if (!window) {
+        return [alert runModal];
+    }
+    [alert beginSheetModalForWindow:window modalDelegate:r
+                     didEndSelector:@selector(alertDidEnd:returnCode:contextInfo:)
+                        contextInfo:NULL];
+    return r->code;
+}
+
 @implementation BrowserTab (PageDialogs)
 
 - (void)webView:(WebView *)sender runJavaScriptAlertPanelWithMessage:(NSString *)message
@@ -154,7 +194,7 @@ static NSTextField *labelWithText(NSString *text, NSFont *font, CGFloat width)
     [alert setMessageText:askerOf(sender)];
     [alert setInformativeText:message];
     [alert addButtonWithTitle:@"OK"];
-    [alert runModal];
+    runAlertSheet(alert, [sender window]);
 }
 
 - (BOOL)webView:(WebView *)sender runJavaScriptConfirmPanelWithMessage:(NSString *)message
@@ -167,7 +207,7 @@ static NSTextField *labelWithText(NSString *text, NSFont *font, CGFloat width)
     [alert setInformativeText:message];
     [alert addButtonWithTitle:@"OK"];
     [alert addButtonWithTitle:@"Cancel"];
-    return [alert runModal] == NSAlertFirstButtonReturn;
+    return runAlertSheet(alert, [sender window]) == NSAlertFirstButtonReturn;
 }
 
 - (NSString *)webView:(WebView *)sender runJavaScriptTextInputPanelWithPrompt:(NSString *)prompt
@@ -178,7 +218,8 @@ static NSTextField *labelWithText(NSString *text, NSFont *font, CGFloat width)
                             fields:[NSArray arrayWithObject:
                                        [NSDictionary dictionaryWithObject:defaultText ? defaultText : @""
                                                                    forKey:@"value"]]
-                           okTitle:@"OK"] lastObject];
+                           okTitle:@"OK"
+                          onWindow:[sender window]] lastObject];
 }
 
 /* A page's own words are not shown: pages have used them to keep people
@@ -188,14 +229,13 @@ static NSTextField *labelWithText(NSString *text, NSFont *font, CGFloat width)
 {
     NSAlert *alert = [[[NSAlert alloc] init] autorelease];
 
-    (void)sender;
     (void)message;
     (void)frame;
     [alert setMessageText:@"Leave this page?"];
     [alert setInformativeText:@"Changes you made on it may not be saved."];
     [alert addButtonWithTitle:@"Leave Page"];
     [alert addButtonWithTitle:@"Stay on Page"];
-    return [alert runModal] == NSAlertFirstButtonReturn;
+    return runAlertSheet(alert, [sender window]) == NSAlertFirstButtonReturn;
 }
 
 /* The site's realm is its own words, so it is quoted as the site's. The
@@ -217,7 +257,6 @@ static NSTextField *labelWithText(NSString *text, NSFont *font, CGFloat width)
                          : @"The site asks for a user name and password.";
     NSArray *answers;
 
-    (void)sender;
     answers = [AskPanel askWithTitle:title message:message
                               fields:[NSArray arrayWithObjects:
                                   [NSDictionary dictionaryWithObjectsAndKeys:
@@ -226,7 +265,8 @@ static NSTextField *labelWithText(NSString *text, NSFont *font, CGFloat width)
                                       @"Password:", @"label", @"", @"value",
                                       [NSNumber numberWithBool:YES], @"secure", nil],
                                   nil]
-                             okTitle:@"Log In"];
+                             okTitle:@"Log In"
+                            onWindow:[sender window]];
     if (!answers) {
         return nil;
     }

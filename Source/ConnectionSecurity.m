@@ -141,6 +141,9 @@ void CSUpdateLock(NSButton *lock, WebView *view)
     [lock setImage:image];
     [lock setEnabled:image != nil];
     [lock setToolTip:tip];
+    /* Not drawn beside the image, but what the lock is called for
+       assistive tools and UI tests. */
+    [lock setTitle:tip ? tip : @""];
 }
 
 /* ---- the certificate sheet ---- */
@@ -273,19 +276,6 @@ static NSString *describe(WebCertificate *c)
 
 @end
 
-@interface CSSheetEnder : NSObject
-@end
-
-@implementation CSSheetEnder
-+ (void)sheetDidEnd:(NSWindow *)sheet returnCode:(NSInteger)code contextInfo:(void *)info
-{
-    (void)code;
-    (void)info;
-    [sheet orderOut:nil];
-    [sheet release];
-}
-@end
-
 static void showCertificate(WebView *view, WebCertificate *certificate, NSString *summary,
                             NSWindow *window)
 {
@@ -296,8 +286,11 @@ static void showCertificate(WebView *view, WebCertificate *certificate, NSString
         return;
     }
     panel = [[CSCertificatePanel alloc] initWithView:view certificate:certificate summary:summary];
-    [NSApp beginSheet:panel modalForWindow:window modalDelegate:[CSSheetEnder class]
-       didEndSelector:@selector(sheetDidEnd:returnCode:contextInfo:) contextInfo:NULL];
+    [panel setReleasedWhenClosed:NO];
+    /* Here beginSheet: returns once the sheet has ended and closed it. */
+    [NSApp beginSheet:panel modalForWindow:window modalDelegate:nil
+       didEndSelector:NULL contextInfo:NULL];
+    [panel release];
 }
 
 void CSShowCertificate(WebView *view, NSWindow *window)
