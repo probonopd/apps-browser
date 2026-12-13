@@ -168,6 +168,7 @@ static NSMutableArray *sWindows = nil;
     [_tabs release];
     [_window release];
     [_downloadStatus release];
+    [_hoverLink release];
     [super dealloc];
 }
 
@@ -355,10 +356,10 @@ static NSMutableArray *sWindows = nil;
 
     if ([w isLoading]) {
         [_progress setFraction:[w estimatedProgress]];
-        [_status setStringValue:@"Loading..."];
+        [self _updateStatus];
     } else {
         [_progress finish];
-        [_status setStringValue:_downloadStatus ? _downloadStatus : @""];
+        [self _updateStatus];
     }
 
     NSString *u = [w mainFrameURL];
@@ -376,8 +377,30 @@ static NSMutableArray *sWindows = nil;
         return;
     [_downloadStatus release];
     _downloadStatus = [status copy];
-    if (![[[self _currentTab] webView] isLoading])
+    [self _updateStatus];
+}
+
+/* The link under the pointer comes first, as in other browsers: it says
+   where a click would go. Then that the page loads, then a download. */
+- (void)_updateStatus
+{
+    if ([_hoverLink length]) {
+        [_status setStringValue:_hoverLink];
+    } else if ([[self _currentWebView] isLoading]) {
+        [_status setStringValue:@"Loading..."];
+    } else {
         [_status setStringValue:_downloadStatus ? _downloadStatus : @""];
+    }
+}
+
+- (void)showHoveredLink:(NSString *)url
+{
+    if (url == _hoverLink || [url isEqualToString:_hoverLink]) {
+        return;
+    }
+    [_hoverLink release];
+    _hoverLink = [url copy];
+    [self _updateStatus];
 }
 
 /* ---- NSTabView delegate ---- */

@@ -22,6 +22,7 @@
     LoadingBar          *_progress;
     NSTextField         *_status;
     NSString            *_downloadStatus;  /* shown when nothing is loading */
+    NSString            *_hoverLink;       /* the link under the pointer */
     NSMutableArray      *_tabs;
 }
 
@@ -41,6 +42,8 @@
 - (void)focusURLField:(id)sender;
 - (void)urlEntered:(id)sender;
 - (NSString *)searchURLFor:(NSString *)terms;
+/* The status line shows it while the pointer is on a link; nil when not. */
+- (void)showHoveredLink:(NSString *)url;
 - (void)loadURLString:(NSString *)s;
 - (void)addToDock:(id)sender;       /* File → Add to Dock… (WebApp.h) */
 - (void)openInBrowser:(id)sender;   /* a web app's Open in Browser */

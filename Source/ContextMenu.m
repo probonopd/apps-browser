@@ -37,6 +37,15 @@ static NSString *const ElementScript =
     @"return JSON.stringify(r);\n"
     @"})\n";
 
+/* The link at (x, y), given as fractions of the view, or "". Smaller than
+ * ElementScript: it runs whenever the pointer moves. */
+static NSString *const HoverScript =
+@"(function(fx,fy){\n"
+    @"var el=document.elementFromPoint(fx*innerWidth,fy*innerHeight);\n"
+    @"var a=el&&el.closest?el.closest('a[href]'):null;\n"
+    @"return a&&a.href&&!/^javascript:/i.test(a.href)?a.href:'';\n"
+    @"})\n";
+
 /* A capture listener on the window sees the right click before the page's
  * own handlers; whether they cancelled it is read when Browser asks. */
 static NSString *const ContextListenerScript =
@@ -306,6 +315,56 @@ static NSMenu *menuFor(WebView *w, NSDictionary *info)
                                         eventNumber:[e eventNumber]
                                          clickCount:1
                                            pressure:0.0]];
+}
+
+/* The status line names the link under the pointer. The page is asked
+ * without waiting, so the window keeps answering; a move while a question
+ * is out is asked about when the answer comes. */
+- (void)_askHover
+{
+    NSString *script;
+
+    if (_hoverAsking) {
+        _hoverAgain = YES;
+        return;
+    }
+    _hoverAsking = YES;
+    script = [NSString stringWithFormat:@"%@(%f,%f)", HoverScript, _hoverX, _hoverY];
+    [self retain];
+    [self evaluateJavaScript:script completionHandler:^(NSString *result, NSError *error) {
+        id controller = [[self window] delegate];
+        _hoverAsking = NO;
+        if ([controller respondsToSelector:@selector(showHoveredLink:)]) {
+            [controller showHoveredLink:(!error && [result length]) ? result : nil];
+        }
+        if (_hoverAgain) {
+            _hoverAgain = NO;
+            [self _askHover];
+        }
+        [self release];
+    }];
+}
+
+- (void)mouseMoved:(NSEvent *)e
+{
+    NSRect b = [self bounds];
+    NSPoint p = [self convertPoint:[e locationInWindow] fromView:nil];
+
+    [super mouseMoved:e];
+    if (NSWidth(b) < 1 || NSHeight(b) < 1) {
+        return;
+    }
+    _hoverX = (p.x - NSMinX(b)) / NSWidth(b);
+    _hoverY = [self isFlipped] ? (p.y - NSMinY(b)) / NSHeight(b)
+                               : (NSMaxY(b) - p.y) / NSHeight(b);
+    if (_hoverX < 0 || _hoverX > 1 || _hoverY < 0 || _hoverY > 1) {
+        id controller = [[self window] delegate];
+        if ([controller respondsToSelector:@selector(showHoveredLink:)]) {
+            [controller showHoveredLink:nil];
+        }
+        return;
+    }
+    [self _askHover];
 }
 
 /* ⌘-click on a link: a new tab, behind this one; the page doesn't see the
