@@ -14,10 +14,10 @@
     NSWindow            *_window;
     NSTabView           *_tabView;
     TabStrip            *_tabStrip;
-    NSView              *_barView;
-    NSButton            *_backButton;
-    NSButton            *_forwardButton;
+    NSSegmentedControl  *_navControl;      /* Back and Forward */
     NSButton            *_reloadButton;
+    NSView              *_addressView;     /* the field, its star and Downloads */
+    NSSearchField       *_searchField;
     NSTextField         *_urlField;
     LoadingBar          *_progress;
     NSTextField         *_status;
@@ -40,6 +40,7 @@
 - (BOOL)stopLoadingIfLoading;
 - (void)focusURLField:(id)sender;
 - (void)urlEntered:(id)sender;
+- (NSString *)searchURLFor:(NSString *)terms;
 - (void)loadURLString:(NSString *)s;
 - (void)addToDock:(id)sender;       /* File → Add to Dock… (WebApp.h) */
 - (void)openInBrowser:(id)sender;   /* a web app's Open in Browser */
@@ -48,4 +49,10 @@
 - (void)tabDidChangeState:(BrowserTab *)tab;
 /* A download's progress, for the status line (nil clears it). */
 - (void)setDownloadStatus:(NSString *)status;
+@end
+
+/* The toolbar (BrowserToolbar.m). */
+@interface BrowserWindowController (Toolbar)
+- (void)_buildToolbarViews;
+- (NSToolbar *)_makeToolbar;
 @end

@@ -8,8 +8,9 @@
 #import "WebApp.h"
 #import "BrowserFeatures.h"
 #import "BookmarksHistory.h"
+#import "Glyphs.h"
+#import "AppearanceMetrics.h"
 
-#define BAR_HEIGHT   34.0
 #define STATUS_HEIGHT 18.0
 
 static NSMutableArray *sWindows = nil;
@@ -70,17 +71,6 @@ static NSMutableArray *sWindows = nil;
     return c;
 }
 
-- (NSButton *)_barButton:(NSString *)title frame:(NSRect)f action:(SEL)sel
-{
-    NSButton *b = [[NSButton alloc] initWithFrame:f];
-    [b setTitle:title];
-    [b setBezelStyle:NSRegularSquareBezelStyle];
-    [b setTarget:self];
-    [b setAction:sel];
-    [b setAutoresizingMask:NSViewMaxXMargin];
-    return [b autorelease];
-}
-
 - (id)init
 {
     self = [super init];
@@ -129,43 +119,8 @@ static NSMutableArray *sWindows = nil;
         return self;
     }
 
-    /* --- control bar across the top --- */
-    _barView = [[NSView alloc] initWithFrame:
-        NSMakeRect(0, NSMaxY(b) - BAR_HEIGHT, NSWidth(b), BAR_HEIGHT)];
-    [_barView setAutoresizingMask:NSViewWidthSizable | NSViewMinYMargin];
-
-    CGFloat x = 6.0, bw = 34.0, by = 4.0, bh = 26.0;
-    _backButton    = [self _barButton:@"<" frame:NSMakeRect(x, by, bw, bh)
-                               action:@selector(goBack:)];              x += bw + 3;
-    _forwardButton = [self _barButton:@">" frame:NSMakeRect(x, by, bw, bh)
-                               action:@selector(goForward:)];           x += bw + 3;
-    _reloadButton  = [self _barButton:@"Reload" frame:NSMakeRect(x, by, 60, bh)
-                               action:@selector(reloadOrStop:)];        x += 63;
-    [_barView addSubview:_backButton];
-    [_barView addSubview:_forwardButton];
-    [_barView addSubview:_reloadButton];
-
-    CGFloat newTabW = 30.0;
-    CGFloat fieldW = NSWidth(b) - x - newTabW - 12.0;
-    _urlField = [[NSTextField alloc] initWithFrame:NSMakeRect(x, by, fieldW, bh)];
-    [_urlField setAutoresizingMask:NSViewWidthSizable];
-    [_urlField setTarget:self];
-    [_urlField setAction:@selector(urlEntered:)];
-    [[_urlField cell] setPlaceholderString:@"Enter a URL or search term"];
-    [_barView addSubview:_urlField];
-
-    NSButton *plus = [self _barButton:@"+"
-        frame:NSMakeRect(NSWidth(b) - newTabW - 6.0, by, newTabW, bh)
-        action:@selector(newTab:)];
-    [plus setAutoresizingMask:NSViewMinXMargin];
-    [_barView addSubview:plus];
-    BFInstallToolbarItems(self, _barView, _urlField);   /* Downloads */
-
-    /* Inside the address field (LoadingBar.h). */
-    _progress = [[LoadingBar alloc] initWithFrame:NSZeroRect];
-    [_urlField addSubview:_progress];
-
-    [cv addSubview:_barView];
+    /* --- the toolbar (BrowserToolbar.m) --- */
+    [self _buildToolbarViews];
 
     /* --- status line along the bottom --- */
     _status = [[NSTextField alloc] initWithFrame:
@@ -184,19 +139,21 @@ static NSMutableArray *sWindows = nil;
     CGFloat stripH = [TabStrip height];
     _tabView = [[NSTabView alloc] initWithFrame:
         NSMakeRect(0, STATUS_HEIGHT,
-                   NSWidth(b), NSHeight(b) - BAR_HEIGHT - STATUS_HEIGHT - stripH)];
+                   NSWidth(b), NSHeight(b) - STATUS_HEIGHT - stripH)];
     [_tabView setTabViewType:NSNoTabsNoBorder];
     [_tabView setAutoresizingMask:NSViewWidthSizable | NSViewHeightSizable];
     [_tabView setDelegate:(id)self];
     [cv addSubview:_tabView];
     _tabStrip = [[TabStrip alloc] initWithFrame:
-        NSMakeRect(0, NSMaxY(b) - BAR_HEIGHT - stripH, NSWidth(b), stripH)
+        NSMakeRect(0, NSMaxY(b) - stripH, NSWidth(b), stripH)
                                         tabView:_tabView controller:self];
     [_tabStrip setAutoresizingMask:NSViewWidthSizable | NSViewMinYMargin];
     [cv addSubview:_tabStrip];
 
     /* The star and the address suggestions. */
-    BHInstallInWindow(self, _barView, _urlField, _tabView);
+    BHInstallInWindow(self, _addressView, _urlField, _tabView);
+    /* Last: the toolbar takes its height from the content area. */
+    [_window setToolbar:[self _makeToolbar]];
 
     /* Create the first tab empty: the caller loads the start URL into it.
      * Going through -newTab: would load the home page first and that load
@@ -326,10 +283,17 @@ static NSMutableArray *sWindows = nil;
         return [@"https://" stringByAppendingString:s];
 
     /* Otherwise treat it as a search. */
-    NSMutableString *q = [NSMutableString stringWithString:s];
-    [q replaceOccurrencesOfString:@" " withString:@"+"
-                          options:0 range:NSMakeRange(0, [q length])];
-    return [@"https://duckduckgo.com/?q=" stringByAppendingString:q];
+    return [self searchURLFor:s];
+}
+
+- (NSString *)searchURLFor:(NSString *)terms
+{
+    /* A query's own separators must not end the search terms early. */
+    NSMutableCharacterSet *allowed = [[[NSCharacterSet URLQueryAllowedCharacterSet]
+                                          mutableCopy] autorelease];
+    [allowed removeCharactersInString:@"&+=#"];
+    return [@"https://duckduckgo.com/?q=" stringByAppendingString:
+               [terms stringByAddingPercentEncodingWithAllowedCharacters:allowed]];
 }
 
 - (void)urlEntered:(id)sender
@@ -384,9 +348,10 @@ static NSMutableArray *sWindows = nil;
     WebView *w = [cur webView];
     if (!w) return;
 
-    [_backButton setEnabled:[w canGoBack]];
-    [_forwardButton setEnabled:[w canGoForward]];
-    [_reloadButton setTitle:[w isLoading] ? @"Stop" : @"Reload"];
+    [_navControl setEnabled:[w canGoBack] forSegment:0];
+    [_navControl setEnabled:[w canGoForward] forSegment:1];
+    [_reloadButton setImage:BGGlyphImage([w isLoading] ? BGStop : BGReload, METRICS_BEVEL_ICON_SIDE)];
+    [_reloadButton setToolTip:[w isLoading] ? @"Stop loading this page" : @"Reload this page"];
 
     if ([w isLoading]) {
         [_progress setFraction:[w estimatedProgress]];

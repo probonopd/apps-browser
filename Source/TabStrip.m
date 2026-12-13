@@ -8,6 +8,8 @@
 #import "BrowserWindowController.h"
 #import "BrowserTab.h"
 #import <GNUstepGUI/GSTheme.h>
+#import "Glyphs.h"
+#import "AppearanceMetrics.h"
 
 /* GSTheme draws the tab fills with this; it is not in its public header. */
 @interface GSTheme (TabStripFill)
@@ -62,10 +64,20 @@ static const CGFloat kPadding = 6.0;
     CGFloat left = [[self part:GSTabSelectedLeft] size].width;
     CGFloat junction = [[self part:GSTabUnSelectedJunction] size].width;
     CGFloat right = [[self part:GSTabSelectedRight] size].width;
-    CGFloat room = NSWidth([self bounds]) - left - right - junction * (count - 1);
+    CGFloat room = NSWidth([self bounds]) - left - right - junction * (count - 1)
+                   - METRICS_BEVEL_BUTTON_WIDTH;
     CGFloat width = floor(MIN(kMaxTabWidth, room / MAX(count, 1)));
 
     return NSMakeRect(left + i * (width + junction), 0, width, NSHeight([self bounds]));
+}
+
+/* New Tab, at the right end of the row, as in Safari. */
+- (NSRect)plusRect
+{
+    NSRect b = [self bounds];
+
+    return NSMakeRect(NSMaxX(b) - METRICS_BEVEL_BUTTON_WIDTH, 0,
+                      METRICS_BEVEL_BUTTON_WIDTH, NSHeight(b));
 }
 
 - (NSRect)closeRect:(NSInteger)i
@@ -182,6 +194,17 @@ static const CGFloat kPadding = 6.0;
                          forPart:GSTabBackgroundFill
                             type:kType];
     }
+    {
+        NSRect p = [self plusRect];
+        CGFloat side = METRICS_BEVEL_ICON_SIDE;
+        [BGGlyphImage(BGPlus, side) drawInRect:NSMakeRect(floor(NSMidX(p) - side / 2.0),
+                                                          floor(NSMidY(p) - side / 2.0), side, side)
+                                      fromRect:NSZeroRect
+                                     operation:NSCompositeSourceOver
+                                      fraction:1.0
+                                respectFlipped:YES
+                                         hints:nil];
+    }
 }
 
 - (BrowserTab *)tabAt:(NSInteger)i
@@ -194,6 +217,10 @@ static const CGFloat kPadding = 6.0;
     NSPoint p = [self convertPoint:[e locationInWindow] fromView:nil];
     NSInteger i = [self tabAtPoint:p];
 
+    if (NSPointInRect(p, [self plusRect])) {
+        [_controller newTab:self];
+        return;
+    }
     if (i < 0) {
         return;
     }

@@ -1,0 +1,172 @@
+/*
+ * Copyright (c) 2026 Simon Peter
+ *
+ * SPDX-License-Identifier: BSD-2-Clause
+ */
+
+/* The window's toolbar: Back and Forward side by side as one control,
+ * Reload, the address field taking the width that is left, and a search
+ * field beside it. A real NSToolbar, so the theme draws it like every other
+ * window's toolbar. */
+#import "BrowserWindowController.h"
+#import "BrowserFeatures.h"
+#import "BookmarksHistory.h"
+#import "Glyphs.h"
+#import "AppearanceMetrics.h"
+
+static NSString *const kToolbar = @"BrowserToolbar";
+static NSString *const kNavigation = @"BrowserNavigation";
+static NSString *const kReload = @"BrowserReload";
+static NSString *const kAddress = @"BrowserAddress";
+static NSString *const kSearch = @"BrowserSearch";
+
+@implementation BrowserWindowController (Toolbar)
+
+- (NSButton *)_toolbarButton:(BGGlyph)glyph action:(SEL)action toolTip:(NSString *)tip
+{
+    NSButton *b = [[NSButton alloc] initWithFrame:NSMakeRect(0, 0, METRICS_BEVEL_BUTTON_WIDTH,
+                                                             METRICS_BEVEL_BUTTON_HEIGHT)];
+    [b setButtonType:NSMomentaryPushInButton];
+    [b setBezelStyle:NSRegularSquareBezelStyle];
+    [b setImage:BGGlyphImage(glyph, METRICS_BEVEL_ICON_SIDE)];
+    [b setImagePosition:NSImageOnly];
+    [b setTarget:self];
+    [b setAction:action];
+    [b setToolTip:tip];
+    return [b autorelease];
+}
+
+- (void)_buildToolbarViews
+{
+    NSRect field = NSMakeRect(0, 0, METRICS_TOOLBAR_FIELD_MIN_WIDTH, METRICS_TEXT_INPUT_FIELD_HEIGHT);
+
+    _navControl = [[NSSegmentedControl alloc] initWithFrame:
+        NSMakeRect(0, 0, 2 * METRICS_BEVEL_BUTTON_WIDTH, METRICS_BEVEL_BUTTON_HEIGHT)];
+    [_navControl setSegmentCount:2];
+    [[_navControl cell] setTrackingMode:NSSegmentSwitchTrackingMomentary];
+    [_navControl setImage:BGGlyphImage(BGBack, METRICS_BEVEL_ICON_SIDE) forSegment:0];
+    [_navControl setImage:BGGlyphImage(BGForward, METRICS_BEVEL_ICON_SIDE) forSegment:1];
+    [_navControl setWidth:METRICS_BEVEL_BUTTON_WIDTH forSegment:0];
+    [_navControl setWidth:METRICS_BEVEL_BUTTON_WIDTH forSegment:1];
+    [[_navControl cell] setToolTip:@"Back" forSegment:0];
+    [[_navControl cell] setToolTip:@"Forward" forSegment:1];
+    [_navControl setTarget:self];
+    [_navControl setAction:@selector(_navigate:)];
+
+    _reloadButton = [[self _toolbarButton:BGReload action:@selector(reloadOrStop:)
+                                  toolTip:@"Reload this page"] retain];
+
+    /* The address field with what belongs to it: the loading bar inside it,
+       the star and the Downloads button after it. */
+    _addressView = [[NSView alloc] initWithFrame:field];
+    [_addressView setAutoresizesSubviews:YES];
+    _urlField = [[NSTextField alloc] initWithFrame:field];
+    [_urlField setAutoresizingMask:NSViewWidthSizable];
+    [_urlField setTarget:self];
+    [_urlField setAction:@selector(urlEntered:)];
+    [[_urlField cell] setPlaceholderString:@"Enter a URL or search term"];
+    [[_urlField cell] setScrollable:YES];
+    [_addressView addSubview:_urlField];
+    _progress = [[LoadingBar alloc] initWithFrame:NSZeroRect];
+    [_urlField addSubview:_progress];
+    BFInstallToolbarItems(self, _addressView, _urlField);   /* Downloads */
+
+    _searchField = [[NSSearchField alloc] initWithFrame:
+        NSMakeRect(0, 0, METRICS_TOOLBAR_SEARCH_WIDTH, METRICS_TEXT_INPUT_FIELD_HEIGHT)];
+    [[_searchField cell] setPlaceholderString:@"DuckDuckGo"];
+    [[_searchField cell] setSendsWholeSearchString:YES];
+    [_searchField setTarget:self];
+    [_searchField setAction:@selector(_searchEntered:)];
+}
+
+- (NSToolbar *)_makeToolbar
+{
+    NSToolbar *toolbar = [[[NSToolbar alloc] initWithIdentifier:kToolbar] autorelease];
+
+    /* The items are the window's own controls, which a palette of copies
+       could not be, so the set is fixed. */
+    [toolbar setAllowsUserCustomization:NO];
+    [toolbar setAutosavesConfiguration:NO];
+    [toolbar setDisplayMode:NSToolbarDisplayModeIconOnly];
+    [toolbar setDelegate:(id)self];
+    return toolbar;
+}
+
+/* The toolbar sizes a control to fit each time it lays out; a plain holder
+   keeps the control at its own height. */
+- (NSToolbarItem *)_item:(NSString *)identifier label:(NSString *)label view:(NSView *)view
+                minWidth:(CGFloat)minWidth maxWidth:(CGFloat)maxWidth
+{
+    NSToolbarItem *item = [[[NSToolbarItem alloc] initWithItemIdentifier:identifier] autorelease];
+    CGFloat height = NSHeight([view frame]);
+    NSView *holder = [[[NSView alloc] initWithFrame:NSMakeRect(0, 0, minWidth, height)] autorelease];
+
+    [holder setAutoresizesSubviews:YES];
+    [view setFrame:NSMakeRect(0, 0, minWidth, height)];
+    [view setAutoresizingMask:NSViewWidthSizable];
+    [holder addSubview:view];
+    [item setLabel:label];
+    [item setPaletteLabel:label];
+    [item setView:holder];
+    [item setMinSize:NSMakeSize(minWidth, height)];
+    [item setMaxSize:NSMakeSize(maxWidth, height)];
+    return item;
+}
+
+- (NSToolbarItem *)toolbar:(NSToolbar *)toolbar itemForItemIdentifier:(NSString *)identifier
+ willBeInsertedIntoToolbar:(BOOL)flag
+{
+    (void)toolbar;
+    (void)flag;
+    if ([identifier isEqualToString:kNavigation]) {
+        CGFloat w = NSWidth([_navControl frame]);
+        return [self _item:identifier label:@"Back/Forward" view:_navControl minWidth:w maxWidth:w];
+    }
+    if ([identifier isEqualToString:kReload]) {
+        return [self _item:identifier label:@"Reload" view:_reloadButton
+                  minWidth:METRICS_BEVEL_BUTTON_WIDTH maxWidth:METRICS_BEVEL_BUTTON_WIDTH];
+    }
+    if ([identifier isEqualToString:kAddress]) {
+        /* The only item that changes width: the toolbar hands spare width
+           out in one pass. */
+        return [self _item:identifier label:@"Address" view:_addressView
+                  minWidth:METRICS_TOOLBAR_FIELD_MIN_WIDTH maxWidth:100000.0];
+    }
+    if ([identifier isEqualToString:kSearch]) {
+        return [self _item:identifier label:@"Search" view:_searchField
+                  minWidth:METRICS_TOOLBAR_SEARCH_WIDTH maxWidth:METRICS_TOOLBAR_SEARCH_WIDTH];
+    }
+    return nil;
+}
+
+- (NSArray *)toolbarDefaultItemIdentifiers:(NSToolbar *)toolbar
+{
+    (void)toolbar;
+    return [NSArray arrayWithObjects:kNavigation, kReload, kAddress, kSearch, nil];
+}
+
+- (NSArray *)toolbarAllowedItemIdentifiers:(NSToolbar *)toolbar
+{
+    return [self toolbarDefaultItemIdentifiers:toolbar];
+}
+
+- (void)_navigate:(id)sender
+{
+    if ([sender selectedSegment] == 0) {
+        [self goBack:sender];
+    } else {
+        [self goForward:sender];
+    }
+}
+
+- (void)_searchEntered:(id)sender
+{
+    NSString *terms = [[sender stringValue] stringByTrimmingCharactersInSet:
+                          [NSCharacterSet whitespaceCharacterSet]];
+
+    if ([terms length]) {
+        [self loadURLString:[self searchURLFor:terms]];
+    }
+}
+
+@end

@@ -27,6 +27,8 @@ Browser_OBJC_FILES = \
 	Source/BundledWebKit.m \
 	Source/LoadingBar.m \
 	Source/TabStrip.m \
+	Source/Glyphs.m \
+	Source/BrowserToolbar.m \
 	Source/WebInspector.m \
 	Source/FullScreen.m
 
