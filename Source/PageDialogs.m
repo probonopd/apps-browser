@@ -21,16 +21,33 @@ static NSString *askerOf(WebView *view)
                          : @"This page says:";
 }
 
-/* A text field under the question, which NSAlert here cannot hold. */
-@interface PromptPanel : NSPanel
+/* A question with text fields under it, which NSAlert here cannot hold:
+ * prompt() and logins. */
+@interface AskPanel : NSPanel
 {
 @public
-    NSTextField *field;
     BOOL ok;
 }
 @end
 
-@implementation PromptPanel
+static NSTextField *labelWithText(NSString *text, NSFont *font, CGFloat width)
+{
+    NSTextField *l = [[[NSTextField alloc] init] autorelease];
+
+    [l setStringValue:text];
+    [l setFont:font];
+    [l setEditable:NO];
+    [l setSelectable:NO];
+    [l setBezeled:NO];
+    [l setBordered:NO];
+    [l setDrawsBackground:NO];
+    [[l cell] setWraps:YES];
+    [l setFrameSize:NSMakeSize(width, [[l cell] cellSizeForBounds:
+        NSMakeRect(0, 0, width, 10000)].height)];
+    return l;
+}
+
+@implementation AskPanel
 
 - (void)answer:(id)sender
 {
@@ -38,46 +55,53 @@ static NSString *askerOf(WebView *view)
     [NSApp stopModal];
 }
 
-+ (NSString *)askWithTitle:(NSString *)title prompt:(NSString *)prompt
-               defaultText:(NSString *)text
+/* fields: one dictionary per field, with "value", and optionally "label" and
+   "secure". Returns their texts, or nil when cancelled. */
++ (NSArray *)askWithTitle:(NSString *)title message:(NSString *)message
+                   fields:(NSArray *)fields okTitle:(NSString *)okTitle
 {
     CGFloat w = METRICS_ALERT_MIN_WIDTH, inner = w - 2 * METRICS_CONTENT_SIDE_MARGIN;
-    NSTextField *heading = [[[NSTextField alloc] init] autorelease];
-    NSTextField *question = [[[NSTextField alloc] init] autorelease];
-    NSArray *labels = [NSArray arrayWithObjects:heading, question, nil];
-    CGFloat y = METRICS_CONTENT_BOTTOM_MARGIN, h;
-    PromptPanel *panel;
+    NSMutableArray *views = [NSMutableArray array];   /* bottom to top */
+    NSMutableArray *inputs = [NSMutableArray array];
+    NSEnumerator *e = [fields reverseObjectEnumerator];
+    NSDictionary *f;
+    CGFloat y, h;
+    AskPanel *panel;
     NSButton *okButton, *cancelButton;
-    NSString *answer = nil;
+    NSMutableArray *answers = nil;
 
-    [heading setStringValue:title];
-    [heading setFont:[NSFont boldSystemFontOfSize:0]];
-    [question setStringValue:prompt];
-    for (NSTextField *l in labels) {
-        [l setEditable:NO];
-        [l setSelectable:NO];
-        [l setBezeled:NO];
-        [l setBordered:NO];
-        [l setDrawsBackground:NO];
-        [l setFrameSize:NSMakeSize(inner, 1)];
-        [[l cell] setWraps:YES];
-        [l setFrameSize:NSMakeSize(inner, [[l cell] cellSizeForBounds:
-            NSMakeRect(0, 0, inner, 10000)].height)];
+    while ((f = [e nextObject])) {
+        NSTextField *input = [[f objectForKey:@"secure"] boolValue]
+            ? [[[NSSecureTextField alloc] init] autorelease]
+            : [[[NSTextField alloc] init] autorelease];
+        [input setFrameSize:NSMakeSize(inner, METRICS_TEXT_INPUT_FIELD_HEIGHT)];
+        [input setStringValue:[f objectForKey:@"value"] ? [f objectForKey:@"value"] : @""];
+        [inputs insertObject:input atIndex:0];
+        [views addObject:input];
+        if ([f objectForKey:@"label"]) {
+            [views addObject:labelWithText([f objectForKey:@"label"],
+                                           [NSFont systemFontOfSize:0], inner)];
+        }
     }
-    h = METRICS_CONTENT_BOTTOM_MARGIN + METRICS_BUTTON_HEIGHT + METRICS_BUTTON_VERT_INTERSPACE
-        + METRICS_TEXT_INPUT_FIELD_HEIGHT + METRICS_BUTTON_VERT_INTERSPACE
-        + NSHeight([question frame]) + METRICS_BUTTON_VERT_INTERSPACE / 2
-        + NSHeight([heading frame]) + METRICS_CONTENT_TOP_MARGIN;
-    panel = [[PromptPanel alloc] initWithContentRect:NSMakeRect(0, 0, w, h)
-                                           styleMask:NSTitledWindowMask
-                                             backing:NSBackingStoreBuffered
-                                               defer:YES];
+    [views addObject:labelWithText(message, [NSFont systemFontOfSize:0], inner)];
+    [views addObject:labelWithText(title, [NSFont boldSystemFontOfSize:0], inner)];
+
+    h = METRICS_CONTENT_BOTTOM_MARGIN + METRICS_BUTTON_HEIGHT + METRICS_CONTENT_TOP_MARGIN;
+    for (NSView *v in views) {
+        h += NSHeight([v frame]) + METRICS_BUTTON_VERT_INTERSPACE / 2;
+    }
+    h += METRICS_BUTTON_VERT_INTERSPACE / 2;
+    panel = [[AskPanel alloc] initWithContentRect:NSMakeRect(0, 0, w, h)
+                                        styleMask:NSTitledWindowMask
+                                          backing:NSBackingStoreBuffered
+                                            defer:YES];
     [panel setTitle:@""];
 
+    y = METRICS_CONTENT_BOTTOM_MARGIN;
     okButton = [[[NSButton alloc] initWithFrame:NSMakeRect(
         w - METRICS_CONTENT_SIDE_MARGIN - METRICS_BUTTON_MIN_WIDTH, y,
         METRICS_BUTTON_MIN_WIDTH, METRICS_BUTTON_HEIGHT)] autorelease];
-    [okButton setTitle:@"OK"];
+    [okButton setTitle:okTitle];
     [okButton setTag:1];
     [okButton setKeyEquivalent:@"\r"];
     cancelButton = [[[NSButton alloc] initWithFrame:NSMakeRect(
@@ -91,29 +115,30 @@ static NSString *askerOf(WebView *view)
         [[panel contentView] addSubview:b];
     }
     y += METRICS_BUTTON_HEIGHT + METRICS_BUTTON_VERT_INTERSPACE;
+    for (NSView *v in views) {
+        [v setFrameOrigin:NSMakePoint(METRICS_CONTENT_SIDE_MARGIN, y)];
+        [[panel contentView] addSubview:v];
+        y += NSHeight([v frame]) + METRICS_BUTTON_VERT_INTERSPACE / 2;
+    }
 
-    panel->field = [[[NSTextField alloc] initWithFrame:NSMakeRect(
-        METRICS_CONTENT_SIDE_MARGIN, y, inner, METRICS_TEXT_INPUT_FIELD_HEIGHT)] autorelease];
-    [panel->field setStringValue:text ? text : @""];
-    [[panel contentView] addSubview:panel->field];
-    y += METRICS_TEXT_INPUT_FIELD_HEIGHT + METRICS_BUTTON_VERT_INTERSPACE;
-
-    [question setFrameOrigin:NSMakePoint(METRICS_CONTENT_SIDE_MARGIN, y)];
-    y += NSHeight([question frame]) + METRICS_BUTTON_VERT_INTERSPACE / 2;
-    [heading setFrameOrigin:NSMakePoint(METRICS_CONTENT_SIDE_MARGIN, y)];
-    [[panel contentView] addSubview:question];
-    [[panel contentView] addSubview:heading];
-
+    /* Tab goes from field to field, round. */
+    for (NSUInteger i = 0; i < [inputs count]; i++) {
+        [[inputs objectAtIndex:i] setNextKeyView:
+            [inputs objectAtIndex:(i + 1) % [inputs count]]];
+    }
     [panel center];
-    [panel makeFirstResponder:panel->field];
-    [panel->field selectText:nil];
+    [panel makeFirstResponder:[inputs objectAtIndex:0]];
+    [[inputs objectAtIndex:0] selectText:nil];
     [NSApp runModalForWindow:panel];
     if (panel->ok) {
-        answer = [[[panel->field stringValue] copy] autorelease];
+        answers = [NSMutableArray array];
+        for (NSTextField *input in inputs) {
+            [answers addObject:[[[input stringValue] copy] autorelease]];
+        }
     }
     [panel orderOut:nil];
     [panel release];
-    return answer;
+    return answers;
 }
 
 @end
@@ -149,7 +174,11 @@ static NSString *askerOf(WebView *view)
           defaultText:(NSString *)defaultText initiatedByFrame:(WebFrame *)frame
 {
     (void)frame;
-    return [PromptPanel askWithTitle:askerOf(sender) prompt:prompt defaultText:defaultText];
+    return [[AskPanel askWithTitle:askerOf(sender) message:prompt
+                            fields:[NSArray arrayWithObject:
+                                       [NSDictionary dictionaryWithObject:defaultText ? defaultText : @""
+                                                                   forKey:@"value"]]
+                           okTitle:@"OK"] lastObject];
 }
 
 /* A page's own words are not shown: pages have used them to keep people
@@ -167,6 +196,43 @@ static NSString *askerOf(WebView *view)
     [alert addButtonWithTitle:@"Leave Page"];
     [alert addButtonWithTitle:@"Stay on Page"];
     return [alert runModal] == NSAlertFirstButtonReturn;
+}
+
+/* The site's realm is its own words, so it is quoted as the site's. The
+   password is kept until Browser quits, not on disk. */
+- (NSURLCredential *)webView:(WebView *)sender
+    credentialForAuthenticationChallengeOnHost:(NSString *)host
+                                          port:(NSInteger)port
+                                         realm:(NSString *)realm
+                                       isProxy:(BOOL)isProxy
+                          previousFailureCount:(NSUInteger)previousFailureCount
+{
+    NSString *where = port && port != 80 && port != 443
+        ? [NSString stringWithFormat:@"%@:%ld", host, (long)port] : host;
+    NSString *title = isProxy ? [NSString stringWithFormat:@"Log in to the proxy %@", where]
+                              : [NSString stringWithFormat:@"Log in to %@", where];
+    NSString *message = previousFailureCount
+        ? @"The user name or password was not accepted. Try again."
+        : [realm length] ? [NSString stringWithFormat:@"The site says: \u201c%@\u201d", realm]
+                         : @"The site asks for a user name and password.";
+    NSArray *answers;
+
+    (void)sender;
+    answers = [AskPanel askWithTitle:title message:message
+                              fields:[NSArray arrayWithObjects:
+                                  [NSDictionary dictionaryWithObjectsAndKeys:
+                                      @"User name:", @"label", @"", @"value", nil],
+                                  [NSDictionary dictionaryWithObjectsAndKeys:
+                                      @"Password:", @"label", @"", @"value",
+                                      [NSNumber numberWithBool:YES], @"secure", nil],
+                                  nil]
+                             okTitle:@"Log In"];
+    if (!answers) {
+        return nil;
+    }
+    return [NSURLCredential credentialWithUser:[answers objectAtIndex:0]
+                                      password:[answers objectAtIndex:1]
+                                   persistence:NSURLCredentialPersistenceForSession];
 }
 
 - (void)webView:(WebView *)sender
