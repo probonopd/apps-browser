@@ -67,10 +67,35 @@ static void BGDrawPlus(NSRect r)
     [p stroke];
 }
 
+/* A padlock: a body with a shackle over it, swung open to the right when
+   open. */
+static void BGDrawLock(NSRect r, BOOL open)
+{
+    CGFloat w = NSWidth(r) * 0.7, bodyH = NSHeight(r) * 0.48;
+    NSRect body = NSMakeRect(floor(NSMidX(r) - w / 2), NSMinY(r), w, bodyH);
+    CGFloat sw = w * 0.62, shackleBottom = NSMaxY(body) - 0.5;
+    CGFloat sx = open ? NSMaxX(body) - sw * 0.35 : NSMidX(body) - sw / 2;
+    NSBezierPath *shackle = [NSBezierPath bezierPath];
+
+    [[NSBezierPath bezierPathWithRoundedRect:body xRadius:1.5 yRadius:1.5] fill];
+    [shackle moveToPoint:NSMakePoint(sx, open ? shackleBottom + NSHeight(r) * 0.12 : shackleBottom)];
+    [shackle appendBezierPathWithArcWithCenter:NSMakePoint(sx + sw / 2, NSMaxY(r) - sw / 2 - 0.8)
+                                        radius:sw / 2 startAngle:180.0 endAngle:0.0 clockwise:YES];
+    [shackle lineToPoint:NSMakePoint(sx + sw, shackleBottom)];
+    [shackle setLineWidth:1.6];
+    [shackle stroke];
+}
+
 NSImage *BGGlyphImage(BGGlyph glyph, CGFloat side)
 {
+    return BGGlyphImageInColor(glyph, side, nil);
+}
+
+NSImage *BGGlyphImageInColor(BGGlyph glyph, CGFloat side, NSColor *color)
+{
     static NSMutableDictionary *cache = nil;
-    NSString *key = [NSString stringWithFormat:@"%d-%g", (int)glyph, side];
+    NSString *key = [NSString stringWithFormat:@"%d-%g-%@", (int)glyph, side,
+                                               color ? [color description] : @""];
     NSImage *image = [cache objectForKey:key];
     NSRect r = NSMakeRect(0, 0, side, side);
 
@@ -82,7 +107,7 @@ NSImage *BGGlyphImage(BGGlyph glyph, CGFloat side)
     }
     image = [[[NSImage alloc] initWithSize:r.size] autorelease];
     [image lockFocus];
-    [[NSColor colorWithCalibratedWhite:0.25 alpha:1.0] set];
+    [(color ? color : [NSColor colorWithCalibratedWhite:0.25 alpha:1.0]) set];
     switch (glyph) {
     case BGBack:
         BGDrawArrow(NSInsetRect(r, side * 0.2, side * 0.12), YES);
@@ -98,6 +123,10 @@ NSImage *BGGlyphImage(BGGlyph glyph, CGFloat side)
         break;
     case BGPlus:
         BGDrawPlus(NSInsetRect(r, side * 0.18, side * 0.18));
+        break;
+    case BGLock:
+    case BGLockOpen:
+        BGDrawLock(NSInsetRect(r, 1.0, 0.5), glyph == BGLockOpen);
         break;
     }
     [image unlockFocus];

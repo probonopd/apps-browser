@@ -30,6 +30,7 @@ Browser_OBJC_FILES = \
 	Source/Glyphs.m \
 	Source/BrowserToolbar.m \
 	Source/PageDialogs.m \
+	Source/ConnectionSecurity.m \
 	Source/WebInspector.m \
 	Source/FullScreen.m
 

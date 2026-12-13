@@ -4,6 +4,7 @@
  */
 
 #import "BrowserTab.h"
+#import "ConnectionSecurity.h"
 #import "BrowserWindowController.h"
 #import "BrowserFeatures.h"
 #import "ContextMenu.h"
@@ -241,6 +242,17 @@ static NSString *const BrowserReturnSubmitsLikeClick =
         if ([t length]) [self _setTitle:t];
     }
     [_controller tabDidChangeState:self];
+}
+
+/* The site's certificate could not be trusted: the page was not loaded,
+ * and the user decides on the warning whether to go ahead. */
+- (void)webView:(WebView *)s didFailLoadWithCertificate:(WebCertificate *)certificate
+         errors:(NSUInteger)errors forURL:(NSString *)url
+{
+    _loading = NO;
+    _progress = 0.0;
+    [_controller tabDidChangeState:self];
+    CSWarnAboutCertificate(s, certificate, errors, url, [_controller window]);
 }
 
 - (void)webView:(WebView *)s didFailLoadWithError:(NSError *)e forFrame:(id)f

@@ -17,6 +17,7 @@
     NSSegmentedControl  *_navControl;      /* Back and Forward */
     NSButton            *_reloadButton;
     NSView              *_addressView;     /* the field, its star and Downloads */
+    NSButton            *_lockButton;      /* how the page is secured (ConnectionSecurity.h) */
     NSSearchField       *_searchField;
     NSTextField         *_urlField;
     LoadingBar          *_progress;

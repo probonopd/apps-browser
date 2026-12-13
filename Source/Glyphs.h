@@ -13,8 +13,12 @@ typedef enum {
     BGForward,
     BGReload,
     BGStop,
-    BGPlus
+    BGPlus,
+    BGLock,
+    BGLockOpen
 } BGGlyph;
 
 /* The symbol, side points square; made once per glyph and side. */
 NSImage *BGGlyphImage(BGGlyph glyph, CGFloat side);
+/* The same in another ink, for symbols whose color says something. */
+NSImage *BGGlyphImageInColor(BGGlyph glyph, CGFloat side, NSColor *color);

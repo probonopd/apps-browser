@@ -12,6 +12,7 @@
 #import "BrowserFeatures.h"
 #import "BookmarksHistory.h"
 #import "Glyphs.h"
+#import "ConnectionSecurity.h"
 #import "AppearanceMetrics.h"
 
 static NSString *const kToolbar = @"BrowserToolbar";
@@ -60,6 +61,18 @@ static NSString *const kSearch = @"BrowserSearch";
        the star and the Downloads button after it. */
     _addressView = [[NSView alloc] initWithFrame:field];
     [_addressView setAutoresizesSubviews:YES];
+    /* The lock first, as the page's address begins with how it came. */
+    _lockButton = [[NSButton alloc] initWithFrame:
+        NSMakeRect(0, 0, METRICS_TEXT_INPUT_FIELD_HEIGHT, METRICS_TEXT_INPUT_FIELD_HEIGHT)];
+    [_lockButton setTitle:@""];
+    [_lockButton setBordered:NO];
+    [_lockButton setImagePosition:NSImageOnly];
+    [_lockButton setTarget:self];
+    [_lockButton setAction:@selector(_showConnection:)];
+    [_lockButton setAutoresizingMask:NSViewMaxXMargin];
+    [_addressView addSubview:_lockButton];
+    field.origin.x = NSMaxX([_lockButton frame]);
+    field.size.width -= NSMaxX([_lockButton frame]);
     _urlField = [[NSTextField alloc] initWithFrame:field];
     [_urlField setAutoresizingMask:NSViewWidthSizable];
     [_urlField setTarget:self];
@@ -148,6 +161,16 @@ static NSString *const kSearch = @"BrowserSearch";
 - (NSArray *)toolbarAllowedItemIdentifiers:(NSToolbar *)toolbar
 {
     return [self toolbarDefaultItemIdentifiers:toolbar];
+}
+
+- (void)_showConnection:(id)sender
+{
+    WebView *view = [[self _currentTab] webView];
+
+    (void)sender;
+    if (view) {
+        CSShowCertificate(view, _window);
+    }
 }
 
 - (void)_navigate:(id)sender

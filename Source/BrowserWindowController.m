@@ -9,6 +9,7 @@
 #import "BrowserFeatures.h"
 #import "BookmarksHistory.h"
 #import "Glyphs.h"
+#import "ConnectionSecurity.h"
 #import "AppearanceMetrics.h"
 
 #define STATUS_HEIGHT 18.0
@@ -349,6 +350,7 @@ static NSMutableArray *sWindows = nil;
     WebView *w = [cur webView];
     if (!w) return;
 
+    CSUpdateLock(_lockButton, w);
     [_navControl setEnabled:[w canGoBack] forSegment:0];
     [_navControl setEnabled:[w canGoForward] forSegment:1];
     [_reloadButton setImage:BGGlyphImage([w isLoading] ? BGStop : BGReload, METRICS_BEVEL_ICON_SIDE)];
