@@ -70,7 +70,7 @@ ifeq ($(SYSTEM_WEBKIT),)
 before-all:: $(WEBKIT_STAGE)/.done
 
 $(WEBKIT_STAGE)/.done: WebKitBundle/fetch-webkit.sh WebKitBundle/replace-string.c \
-		WebKitBundle/check-load.c
+		WebKitBundle/check-load.c WebKitBundle/shim/libsoup/soup.h
 	sh WebKitBundle/fetch-webkit.sh $(WEBKIT_STAGE) $(GNUSTEP_SYSTEM_LIBRARIES)
 
 after-all::

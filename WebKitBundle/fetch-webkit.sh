@@ -52,6 +52,28 @@ get()
 get WebKit "nextbsd-webkit-$arch.tar.gz"
 get nextbsd-webkit-support "nextbsd-webkit-support-$arch.tar.gz"
 
+# The GNUstep API (libWebKit) is built here from its sources, at the commit
+# Browser was written against: it is a thin layer over libWPEWebKit, and
+# Browser needs more of it than the release has. WebKit itself is not built.
+wrapper_repo=probonopd/WebKit
+wrapper_commit=94fb3695e56627213291bd76931685807058104c
+wrapper_dir=Source/WebKit/UIProcess/API/wpe/gnustep
+wrapper_files="GSWebBackForwardList.h GSWebBackForwardList.m GSWebBackForwardListInternal.h
+GSWebDataSource.h GSWebDataSource.m GSWebDataSourceInternal.h
+GSWebDownload.h GSWebDownload.m GSWebDownloadInternal.h
+GSWebFrame.h GSWebFrame.m GSWebFrameInternal.h
+GSWebPreferences.h GSWebPreferences.m GSWebRunLoop.h GSWebRunLoop.m
+WebKitGNUstep.h WebView.h WebView.m"
+wrapper_src=$download/wrapper-$wrapper_commit
+for f in $wrapper_files; do
+	if [ ! -s "$wrapper_src/$f" ]; then
+		mkdir -p "$wrapper_src"
+		fetch -o "$wrapper_src/$f.part" \
+		    "https://raw.githubusercontent.com/$wrapper_repo/$wrapper_commit/$wrapper_dir/$f"
+		mv "$wrapper_src/$f.part" "$wrapper_src/$f"
+	fi
+done
+
 rm -rf "$stage"
 mkdir -p "$stage/webkit" "$stage/support"
 tar -xzf "$download/nextbsd-webkit-$arch.tar.gz" -C "$stage/webkit"
@@ -65,15 +87,41 @@ mkdir -p "$out/Frameworks" "$out/Libraries" "$out/Application Support" "$out/Lib
 # The headers Browser compiles against are committed (Build.app checks
 # headers before anything is downloaded); a release with other headers needs
 # them updated, not a build that may not match the library.
-headers=$wk/Frameworks/WebKit.framework/Versions/0/Headers
-[ "$(cd "$headers" && ls)" = "$(cd "$here/Headers/WebKit" && ls)" ] \
-    || die "the WebKit headers in the release differ from WebKitBundle/Headers/WebKit; update them"
-for h in "$headers"/*.h; do
-	cmp -s "$h" "$here/Headers/WebKit/${h##*/}" \
-	    || die "${h##*/} in the release differs from WebKitBundle/Headers/WebKit; update it"
+# The GNUstep API, built from its sources against the release's libWPEWebKit.
+fw=$out/Frameworks/WebKit.framework/Versions/0
+wpe_headers=$wk/Headers/wpe-webkit-2.0
+command -v gnustep-config >/dev/null || die "gnustep-config not found; source GNUstep.sh"
+command -v pkg-config >/dev/null || die "pkg-config not found"
+pkg-config --exists glib-2.0 gio-2.0 xkbcommon || die "GLib and xkbcommon headers are needed to build the GNUstep API"
+mkdir -p "$stage/wrapper"
+for m in "$wrapper_src"/*.m; do
+	o=$stage/wrapper/$(basename "$m" .m).o
+	${CC:-cc} -c -fPIC -x objective-c $(gnustep-config --objc-flags) \
+	    -I"$wpe_headers" -I"$wpe_headers/wpe-platform" -I"$here/shim" -I"$wrapper_src" \
+	    $(pkg-config --cflags glib-2.0 gio-2.0 xkbcommon) "$m" -o "$o"
+done
+cp -pRP "$wk/Frameworks/WebKit.framework" "$out/Frameworks/"
+rm -f "$fw/libWebKit.so" "$fw"/Headers/*
+${CC:-cc} -shared -o "$fw/libWebKit.so" "$stage"/wrapper/*.o \
+    -L"$wk/Libraries" -lWPEWebKit-2.0 $(gnustep-config --gui-libs) \
+    $(pkg-config --libs glib-2.0 gobject-2.0 gio-2.0)
+# Installed under their API names, as WebKit's own build does.
+for h in WebView.h WebKitGNUstep.h; do
+	cp -p "$wrapper_src/$h" "$fw/Headers/"
+done
+cp -p "$wrapper_src/WebKitGNUstep.h" "$fw/Headers/WebKit.h"
+for h in DataSource Download Frame Preferences BackForwardList; do
+	cp -p "$wrapper_src/GSWeb$h.h" "$fw/Headers/Web$h.h"
 done
 
-cp -pRP "$wk/Frameworks/WebKit.framework" "$out/Frameworks/"
+headers=$fw/Headers
+[ "$(cd "$headers" && ls)" = "$(cd "$here/Headers/WebKit" && ls)" ] \
+    || die "the GNUstep API headers at $wrapper_commit differ from WebKitBundle/Headers/WebKit; update them"
+for h in "$headers"/*.h; do
+	cmp -s "$h" "$here/Headers/WebKit/${h##*/}" \
+	    || die "${h##*/} at $wrapper_commit differs from WebKitBundle/Headers/WebKit; update it"
+done
+
 cp -pRP "$wk/Libraries/libWebKit.so" "$wk/Libraries"/libWPEWebKit-2.0.so* \
     "$wk/Libraries/wpe-webkit-2.0" "$out/Libraries/"
 cp -pRP "$wk/Application Support/wpe-webkit-2.0" "$out/Application Support/"
@@ -119,14 +167,6 @@ replace()
 replace "$out/Libraries/libWPEWebKit-2.0.so.1" \
     /System/Library/Libraries/wpe-webkit-2.0 \
     ././././/WebKit/Libraries/wpe-webkit-2.0 1
-
-# Gershwin builds libobjc2 (ABI 4.6, as the release expects) without a
-# soname, so the release's libWebKit is pointed at the name the system's
-# libobjc goes by: with a second name the runtime would be loaded twice.
-if [ ! -e "$gnustep_libs/libobjc.so.4.6" ]; then
-	[ -e "$gnustep_libs/libobjc.so" ] || die "no libobjc in $gnustep_libs"
-	replace "$out/Frameworks/WebKit.framework/Versions/0/libWebKit.so" libobjc.so.4.6 libobjc.so 1
-fi
 
 # GLib's stub libintl has the soname of GNU gettext's libintl, which the
 # system's own libraries (fontconfig) need, and the two share no symbols: the
