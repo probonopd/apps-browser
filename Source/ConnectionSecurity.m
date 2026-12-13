@@ -276,6 +276,19 @@ static NSString *describe(WebCertificate *c)
 
 @end
 
+@interface CSSheetEnder : NSObject
+@end
+
+@implementation CSSheetEnder
++ (void)sheetDidEnd:(NSWindow *)sheet returnCode:(NSInteger)code contextInfo:(void *)info
+{
+    (void)code;
+    (void)info;
+    [sheet orderOut:nil];
+    [sheet autorelease];
+}
+@end
+
 static void showCertificate(WebView *view, WebCertificate *certificate, NSString *summary,
                             NSWindow *window)
 {
@@ -287,10 +300,10 @@ static void showCertificate(WebView *view, WebCertificate *certificate, NSString
     }
     panel = [[CSCertificatePanel alloc] initWithView:view certificate:certificate summary:summary];
     [panel setReleasedWhenClosed:NO];
-    /* Here beginSheet: returns once the sheet has ended and closed it. */
-    [NSApp beginSheet:panel modalForWindow:window modalDelegate:nil
-       didEndSelector:NULL contextInfo:NULL];
-    [panel release];
+    /* Window-modal: beginSheet: returns at once, the panel goes when the
+       sheet has ended. */
+    [NSApp beginSheet:panel modalForWindow:window modalDelegate:[CSSheetEnder class]
+       didEndSelector:@selector(sheetDidEnd:returnCode:contextInfo:) contextInfo:NULL];
 }
 
 void CSShowCertificate(WebView *view, NSWindow *window)

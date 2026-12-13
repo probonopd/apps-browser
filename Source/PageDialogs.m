@@ -27,6 +27,7 @@ static NSString *askerOf(WebView *view)
 {
 @public
     BOOL ok;
+    BOOL isSheet;
 }
 @end
 
@@ -47,12 +48,67 @@ static NSTextField *labelWithText(NSString *text, NSFont *font, CGFloat width)
     return l;
 }
 
+/* Sheets here are window-modal and return at once, as in Cocoa, but a page
+ * waits for its answer: so the run loop runs until the sheet has ended.
+ * Other windows keep working meanwhile. */
+@interface SheetWaiter : NSObject
+{
+@public
+    BOOL ended;
+    NSInteger code;
+}
+@end
+
+@implementation SheetWaiter
+- (void)sheetDidEnd:(id)sheet returnCode:(NSInteger)c contextInfo:(void *)info
+{
+    (void)info;
+    if ([sheet isKindOfClass:[NSWindow class]]) {
+        [sheet orderOut:nil];
+    }
+    code = c;
+    ended = YES;
+}
+@end
+
+/* Events have to be fetched and sent here as a modal loop does: the run
+   loop alone receives them but delivers none. The end of a sheet can come
+   from a timer rather than an event, so the loop looks again every so
+   often instead of waiting for the next event. */
+static void waitFor(SheetWaiter *w)
+{
+    while (!w->ended) {
+        NSAutoreleasePool *pool = [NSAutoreleasePool new];
+        NSEvent *e = [NSApp nextEventMatchingMask:NSAnyEventMask
+                                        untilDate:[NSDate dateWithTimeIntervalSinceNow:0.05]
+                                           inMode:NSDefaultRunLoopMode
+                                          dequeue:YES];
+        if (e) {
+            [NSApp sendEvent:e];
+        }
+        [pool release];
+    }
+}
+
+static void runSheetAndWait(NSWindow *sheet, NSWindow *window)
+{
+    SheetWaiter *w = [[[SheetWaiter alloc] init] autorelease];
+
+    [NSApp beginSheet:sheet modalForWindow:window modalDelegate:w
+       didEndSelector:@selector(sheetDidEnd:returnCode:contextInfo:) contextInfo:NULL];
+    waitFor(w);
+}
+
 @implementation AskPanel
 
 - (void)answer:(id)sender
 {
     ok = [sender tag] == 1;
-    [NSApp stopModal];
+    if (isSheet) {
+        [NSApp endSheet:self];
+    } else {
+        [NSApp stopModal];
+    }
 }
 
 /* fields: one dictionary per field, with "value", and optionally "label" and
@@ -130,11 +186,10 @@ static NSTextField *labelWithText(NSString *text, NSFont *font, CGFloat width)
     [panel setReleasedWhenClosed:NO];
     [panel makeFirstResponder:[inputs objectAtIndex:0]];
     [[inputs objectAtIndex:0] selectText:nil];
-    /* A sheet on the page's window, so it is clear which page asks. Here
-       beginSheet: returns only once the sheet is answered. */
+    /* A sheet on the page's window, so it is clear which page asks. */
     if (window) {
-        [NSApp beginSheet:panel modalForWindow:window modalDelegate:nil
-           didEndSelector:NULL contextInfo:NULL];
+        panel->isSheet = YES;
+        runSheetAndWait(panel, window);
     } else {
         [panel center];
         [NSApp runModalForWindow:panel];
@@ -152,35 +207,19 @@ static NSTextField *labelWithText(NSString *text, NSFont *font, CGFloat width)
 
 @end
 
-/* NSAlert as a sheet on window, answered before this returns: here
-   beginSheetModalForWindow: runs the sheet to its end. */
-@interface AlertSheetResult : NSObject
-{
-@public
-    NSInteger code;
-}
-@end
-
-@implementation AlertSheetResult
-- (void)alertDidEnd:(NSAlert *)alert returnCode:(NSInteger)c contextInfo:(void *)info
-{
-    (void)alert;
-    (void)info;
-    code = c;
-}
-@end
-
+/* NSAlert as a sheet on window, answered before this returns. */
 static NSInteger runAlertSheet(NSAlert *alert, NSWindow *window)
 {
-    AlertSheetResult *r = [[[AlertSheetResult alloc] init] autorelease];
+    SheetWaiter *w = [[[SheetWaiter alloc] init] autorelease];
 
     if (!window) {
         return [alert runModal];
     }
-    [alert beginSheetModalForWindow:window modalDelegate:r
-                     didEndSelector:@selector(alertDidEnd:returnCode:contextInfo:)
+    [alert beginSheetModalForWindow:window modalDelegate:w
+                     didEndSelector:@selector(sheetDidEnd:returnCode:contextInfo:)
                         contextInfo:NULL];
-    return r->code;
+    waitFor(w);
+    return w->code;
 }
 
 @implementation BrowserTab (PageDialogs)
