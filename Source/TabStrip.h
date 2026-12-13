@@ -19,6 +19,9 @@
     BrowserWindowController *_controller;   /* not retained: it owns us */
     NSInteger _pressedClose;                /* tab whose X is held, or -1 */
     BOOL _closeArmed;                       /* the pointer is still on it */
+    NSInteger _hoverClose;                  /* tab whose X the pointer is on, or -1 */
+    NSMutableArray *_closeTracking;         /* tracking rect tags of the X buttons */
+    NSSize _trackedLayout;                  /* tab count and width they were made for */
 }
 - (id)initWithFrame:(NSRect)frame tabView:(NSTabView *)tabView
          controller:(BrowserWindowController *)controller;

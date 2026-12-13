@@ -20,7 +20,7 @@ static const NSTabViewType kType = NSTopTabsBezelBorder;
 /* Like Chrome: tabs share the width up to this, then get narrower. */
 static const CGFloat kMaxTabWidth = 200.0;
 static const CGFloat kCloseSize = 12.0;
-static const CGFloat kPadding = 6.0;
+static const CGFloat kPadding = 3.0;
 
 @implementation TabStrip
 
@@ -36,12 +36,15 @@ static const CGFloat kPadding = 6.0;
         _tabView = [tabView retain];
         _controller = controller;
         _pressedClose = -1;
+        _hoverClose = -1;
+        _closeTracking = [[NSMutableArray alloc] init];
     }
     return self;
 }
 
 - (void)dealloc
 {
+    [_closeTracking release];
     [_tabView release];
     [super dealloc];
 }
@@ -101,15 +104,17 @@ static const CGFloat kPadding = 6.0;
     return -1;
 }
 
-- (void)drawCloseButton:(NSRect)r pressed:(BOOL)pressed
+/* Filled when the pointer is on it, so it shows it would close the tab;
+   darker while held down. */
+- (void)drawCloseButton:(NSRect)r hover:(BOOL)hover pressed:(BOOL)pressed
 {
     NSBezierPath *circle = [NSBezierPath bezierPathWithOvalInRect:NSInsetRect(r, 0.5, 0.5)];
     NSBezierPath *x = [NSBezierPath bezierPath];
     NSRect cross = NSInsetRect(r, 3.5, 3.5);
     NSColor *ink = [NSColor colorWithCalibratedWhite:0.35 alpha:1.0];
 
-    if (pressed) {
-        [ink set];
+    if (pressed || hover) {
+        [[NSColor colorWithCalibratedWhite:pressed ? 0.25 : 0.55 alpha:1.0] set];
         [circle fill];
         ink = [NSColor whiteColor];
     } else {
@@ -156,7 +161,49 @@ static const CGFloat kPadding = 6.0;
                 hints:nil];
 }
 
+/* One tracking rect per X, made again when the tabs move. */
+- (void)updateCloseTracking
+{
+    NSInteger i, count = [_tabView numberOfTabViewItems];
+    NSSize layout = NSMakeSize(count, NSWidth([self tabRect:0]));
+
+    if ([self window] == nil || NSEqualSizes(layout, _trackedLayout)) {
+        return;
+    }
+    for (NSNumber *tag in _closeTracking) {
+        [self removeTrackingRect:[tag integerValue]];
+    }
+    [_closeTracking removeAllObjects];
+    for (i = 0; i < count; i++) {
+        [_closeTracking addObject:[NSNumber numberWithInteger:
+            [self addTrackingRect:[self closeRect:i] owner:self
+                         userData:(void *)(intptr_t)i assumeInside:NO]]];
+    }
+    _trackedLayout = layout;
+    _hoverClose = -1;
+}
+
+- (void)mouseEntered:(NSEvent *)e
+{
+    _hoverClose = (NSInteger)(intptr_t)[e userData];
+    [self setNeedsDisplay:YES];
+}
+
+- (void)mouseExited:(NSEvent *)e
+{
+    if (_hoverClose == (NSInteger)(intptr_t)[e userData]) {
+        _hoverClose = -1;
+        [self setNeedsDisplay:YES];
+    }
+}
+
 - (void)drawRect:(NSRect)dirty
+{
+    [self updateCloseTracking];
+    [self drawTabsInRect:dirty];
+}
+
+- (void)drawTabsInRect:(NSRect)dirty
 {
     GSTheme *theme = [GSTheme theme];
     NSInteger i, count = [_tabView numberOfTabViewItems];
@@ -182,7 +229,9 @@ static const CGFloat kPadding = 6.0;
         [theme drawTabFillInRect:r forPart:on ? GSTabSelectedFill : GSTabUnSelectedFill
                             type:kType];
         [self drawLabel:[item label] inRect:r];
-        [self drawCloseButton:[self closeRect:i] pressed:i == _pressedClose && _closeArmed];
+        [self drawCloseButton:[self closeRect:i]
+                        hover:i == _hoverClose && _pressedClose < 0
+                      pressed:i == _pressedClose && _closeArmed];
         if (i == count - 1) {
             [self drawPart:on ? GSTabSelectedRight : GSTabUnSelectedRight atX:NSMaxX(r)];
             end = NSMaxX(r) + [[self part:GSTabSelectedRight] size].width;
