@@ -1,6 +1,10 @@
 # Copyright (C) 2026 Joseph Maloney <pkgdemonteam@gmail.com>
 # SPDX-License-Identifier: MIT
 
+# Build.app runs "gmake install" without a domain; Browser belongs with the
+# system's applications.
+GNUSTEP_INSTALLATION_DOMAIN ?= SYSTEM
+
 include $(GNUSTEP_MAKEFILES)/common.make
 
 APP_NAME = Browser
@@ -19,10 +23,26 @@ Browser_OBJC_FILES = \
 	Source/BookmarksHistoryMenus.m \
 	Source/History.m \
 	Source/LibraryWindow.m \
-	Source/AddressSuggestions.m
+	Source/AddressSuggestions.m \
+	Source/BundledWebKit.m
 
 # Builds against WebKit.framework installed in /System/Library/Frameworks.
+# Without it, the prebuilt release of nextbsd/WebKit and the libraries it needs
+# are downloaded and go into Browser.app/Resources/WebKit
+# (WebKitBundle/fetch-webkit.sh); nothing is installed into the system.
 ADDITIONAL_OBJCFLAGS += -fblocks -Wall
+SYSTEM_WEBKIT := $(wildcard /System/Library/Frameworks/WebKit.framework/Headers/WebKit.h)
+ifeq ($(SYSTEM_WEBKIT),)
+WEBKIT_STAGE = WebKitBundle/stage
+ADDITIONAL_OBJCFLAGS += -DBROWSER_BUNDLED_WEBKIT=1
+ADDITIONAL_INCLUDE_DIRS += -IWebKitBundle/Headers
+ADDITIONAL_LIB_DIRS += -L$(WEBKIT_STAGE)/WebKit/Libraries \
+	-Wl,-rpath-link,$(WEBKIT_STAGE)/WebKit/Libraries
+# DT_RPATH rather than DT_RUNPATH: only DT_RPATH of the program is also
+# searched for the libraries that libWebKit and libWPEWebKit need.
+ADDITIONAL_LDFLAGS += -Wl,--disable-new-dtags \
+	-Wl,-rpath,'$$ORIGIN/Resources/WebKit/Libraries'
+endif
 
 ADDITIONAL_GUI_LIBS += -lWebKit
 # History.db (BookmarksHistory.h): the base system's SQLite.
@@ -36,3 +56,27 @@ Browser_APPLICATION_ICON = Browser.tiff
 Browser_RESOURCE_FILES = Resources/Browser.tiff Resources/Browser.help
 
 include $(GNUSTEP_MAKEFILES)/application.make
+
+ifeq ($(SYSTEM_WEBKIT),)
+before-all:: $(WEBKIT_STAGE)/.done
+
+$(WEBKIT_STAGE)/.done: WebKitBundle/fetch-webkit.sh WebKitBundle/replace-string.c \
+		WebKitBundle/check-load.c
+	sh WebKitBundle/fetch-webkit.sh $(WEBKIT_STAGE) $(GNUSTEP_SYSTEM_LIBRARIES)
+
+after-all::
+	rm -rf $(GNUSTEP_BUILD_DIR)/$(APP_NAME).app/Resources/WebKit
+	cp -pRP $(WEBKIT_STAGE)/WebKit $(GNUSTEP_BUILD_DIR)/$(APP_NAME).app/Resources/WebKit
+
+# gnustep-make installs the app with tar -h, which would turn every link in
+# Resources/WebKit into a copy (556 MB instead of 204 MB).
+after-install::
+	rm -rf $(GNUSTEP_APPS)/$(APP_NAME).app/Resources/WebKit
+	cp -RP $(WEBKIT_STAGE)/WebKit $(GNUSTEP_APPS)/$(APP_NAME).app/Resources/WebKit
+
+after-clean::
+	rm -rf $(WEBKIT_STAGE)
+
+after-distclean::
+	rm -rf WebKitBundle/download
+endif

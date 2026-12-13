@@ -4,6 +4,7 @@
  */
 
 #import "WebApp.h"
+#import "BundledWebKit.h"
 #import <WebKit/WebKit.h>
 
 #include <sys/stat.h>
@@ -124,6 +125,9 @@ static BOOL WACopyPrograms(NSString *browser, NSString *path, NSString *name, BO
     BOOL binary = WAIsBinary(start);
 
     *changed = NO;
+    if (!BWKLinkBundledWebKit(browser, path)) {
+        return NO;
+    }
     if (binary) {
         NSString *own = WACPUProgram(path, mine, name);
 

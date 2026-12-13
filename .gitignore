@@ -1,3 +1,5 @@
 obj/
 derived_src/
 *.app/
+WebKitBundle/stage/
+WebKitBundle/download/

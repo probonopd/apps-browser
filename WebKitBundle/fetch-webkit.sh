@@ -1,0 +1,152 @@
+#!/bin/sh
+#
+# Copyright (c) 2026 Simon Peter
+#
+# SPDX-License-Identifier: BSD-2-Clause
+#
+# Stages the prebuilt WebKit of nextbsd/WebKit and the libraries it needs from
+# nextbsd/nextbsd-webkit-support in <stage>/WebKit, laid out for
+# Browser.app/Resources/WebKit, so Browser runs on a system that has neither
+# installed.  Nothing is installed into the system.
+#
+# The release links NextBSD's own GNUstep; on Gershwin it is adapted to the
+# installed one and checked by loading it.
+#
+# usage: fetch-webkit.sh <stage> <GNUstep system libraries directory>
+
+set -eu
+
+die()
+{
+	echo "fetch-webkit.sh: $*" >&2
+	exit 1
+}
+
+[ $# -eq 2 ] || die "usage: fetch-webkit.sh <stage> <GNUstep system libraries directory>"
+stage=$1
+gnustep_libs=$2
+here=$(cd "$(dirname "$0")" && pwd)
+download=$here/download
+
+# The release binaries link NextBSD's libc, libthr and libc++.
+[ "$(uname -s)" = NextBSD ] || die "the WebKit release binaries run on NextBSD only; install WebKit.framework to /System/Library/Frameworks instead"
+arch=$(uname -m)
+case $arch in
+amd64|arm64) ;;
+*) die "no WebKit release for $arch" ;;
+esac
+
+# Kept outside the stage so that "make clean", which Build.app runs before
+# every build, does not download 75 MB again.
+get()
+{
+	repo=$1
+	asset=$2
+	if [ ! -s "$download/$asset" ]; then
+		mkdir -p "$download"
+		fetch -o "$download/$asset.part" \
+		    "https://github.com/nextbsd/$repo/releases/download/continuous/$asset"
+		mv "$download/$asset.part" "$download/$asset"
+	fi
+}
+get WebKit "nextbsd-webkit-$arch.tar.gz"
+get nextbsd-webkit-support "nextbsd-webkit-support-$arch.tar.gz"
+
+rm -rf "$stage"
+mkdir -p "$stage/webkit" "$stage/support"
+tar -xzf "$download/nextbsd-webkit-$arch.tar.gz" -C "$stage/webkit"
+tar -xzf "$download/nextbsd-webkit-support-$arch.tar.gz" -C "$stage/support" ./usr/lib ./usr/libexec
+
+wk=$stage/webkit/System/Library
+sup=$stage/support/usr
+out=$stage/WebKit
+mkdir -p "$out/Frameworks" "$out/Libraries" "$out/Application Support" "$out/Libexec"
+
+# The headers Browser compiles against are committed (Build.app checks
+# headers before anything is downloaded); a release with other headers needs
+# them updated, not a build that may not match the library.
+headers=$wk/Frameworks/WebKit.framework/Versions/0/Headers
+[ "$(cd "$headers" && ls)" = "$(cd "$here/Headers/WebKit" && ls)" ] \
+    || die "the WebKit headers in the release differ from WebKitBundle/Headers/WebKit; update them"
+for h in "$headers"/*.h; do
+	cmp -s "$h" "$here/Headers/WebKit/${h##*/}" \
+	    || die "${h##*/} in the release differs from WebKitBundle/Headers/WebKit; update it"
+done
+
+cp -pRP "$wk/Frameworks/WebKit.framework" "$out/Frameworks/"
+cp -pRP "$wk/Libraries/libWebKit.so" "$wk/Libraries"/libWPEWebKit-2.0.so* \
+    "$wk/Libraries/wpe-webkit-2.0" "$out/Libraries/"
+cp -pRP "$wk/Application Support/wpe-webkit-2.0" "$out/Application Support/"
+cp -pRP "$sup/lib/gio" "$sup/lib/gstreamer-1.0" "$out/Libraries/"
+cp -pRP "$sup/libexec/gstreamer-1.0/gst-plugin-scanner" "$out/Libexec/"
+
+# Only the support libraries something in the bundle loads: a copy nothing
+# needs could only shadow the system's own for the system's libraries (a pkg
+# libgnutls does not load with the bundled libtasn1).
+queue=$stage/queue
+find "$out" -type f \( -name '*.so*' -o -perm -u+x \) > "$queue"
+while [ -s "$queue" ]; do
+	f=$(head -n 1 "$queue")
+	tail -n +2 "$queue" > "$queue.new"
+	mv "$queue.new" "$queue"
+	for lib in $(readelf -d "$f" | sed -n 's/.*(NEEDED).*\[\(.*\)\].*/\1/p'); do
+		if [ -e "$out/Libraries/$lib" ] || [ ! -e "$sup/lib/$lib" ]; then
+			continue
+		fi
+		while :; do
+			cp -pRP "$sup/lib/$lib" "$out/Libraries/"
+			[ -L "$sup/lib/$lib" ] || break
+			lib=$(readlink "$sup/lib/$lib")
+		done
+		echo "$out/Libraries/$lib" >> "$queue"
+	done
+done
+
+${CC:-cc} -o "$stage/replace-string" "$here/replace-string.c"
+
+replace()
+{
+	n=$("$stage/replace-string" "$1" "$2" "$3")
+	[ "$n" -ge "${4:-1}" ] || die "\"$2\" not found in $1"
+	[ -z "${4:-}" ] || [ "$n" -eq "$4" ] || die "\"$2\" found $n times in $1, expected $4"
+}
+
+# A release build of WPE WebKit starts WPEWebProcess and WPENetworkProcess
+# only from the directory compiled in as PKGLIBEXECDIR and ignores
+# WEBKIT_EXEC_PATH. The bundled copy gets a path relative to Resources,
+# which Browser makes its working directory (BundledWebKit.m). Same length,
+# so that a string the linker merged into its tail stays valid.
+replace "$out/Libraries/libWPEWebKit-2.0.so.1" \
+    /System/Library/Libraries/wpe-webkit-2.0 \
+    ././././/WebKit/Libraries/wpe-webkit-2.0 1
+
+# Gershwin builds libobjc2 (ABI 4.6, as the release expects) without a
+# soname, so the release's libWebKit is pointed at the name the system's
+# libobjc goes by: with a second name the runtime would be loaded twice.
+if [ ! -e "$gnustep_libs/libobjc.so.4.6" ]; then
+	[ -e "$gnustep_libs/libobjc.so" ] || die "no libobjc in $gnustep_libs"
+	replace "$out/Frameworks/WebKit.framework/Versions/0/libWebKit.so" libobjc.so.4.6 libobjc.so 1
+fi
+
+# GLib's stub libintl has the soname of GNU gettext's libintl, which the
+# system's own libraries (fontconfig) need, and the two share no symbols: the
+# bundled stub goes by another name so that both can be loaded.
+if [ -e "$out/Libraries/libintl.so.8" ]; then
+	[ ! -L "$out/Libraries/libintl.so.8" ] || die "libintl.so.8 of the release is a link; expected GLib's stub"
+	mv "$out/Libraries/libintl.so.8" "$out/Libraries/libglintl.so"
+	replace "$out/Libraries/libglintl.so" libintl.so.8 libglintl.so
+	find "$out" -type f -name '*.so*' | while read -r f; do
+		if readelf -d "$f" | grep -q '(NEEDED).*\[libintl\.so\.8\]'; then
+			replace "$f" libintl.so.8 libglintl.so
+		fi
+	done
+fi
+
+# Every symbol libWebKit and libWPEWebKit take from this system's GNUstep
+# and libraries must be there, or Browser would only fail when it starts.
+${CC:-cc} -o "$stage/check-load" "$here/check-load.c"
+LD_LIBRARY_PATH="$out/Libraries:$gnustep_libs${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}" \
+    "$stage/check-load" "$out/Libraries/libWebKit.so"
+
+rm -rf "$stage/webkit" "$stage/support"
+touch "$stage/.done"

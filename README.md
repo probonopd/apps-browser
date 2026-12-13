@@ -15,7 +15,21 @@ Needs `WebKit.framework` in `/System/Library/Frameworks` and its libraries
 (GLib, libsoup, GStreamer and the rest) from nextbsd-webkit-support.
 
     gmake
-    gmake install GNUSTEP_INSTALLATION_DOMAIN=LOCAL
+    sudo -E gmake install
+
+(into the SYSTEM domain, /System/Applications).
+
+Without `WebKit.framework` in `/System/Library/Frameworks` (Gershwin on
+NextBSD, or Build.app on a fresh system), `gmake` downloads the prebuilt
+`continuous` releases of [nextbsd/WebKit](https://github.com/nextbsd/WebKit)
+and [nextbsd-webkit-support](https://github.com/nextbsd/nextbsd-webkit-support)
+and puts WebKit, its helper processes and the libraries it needs into
+`Browser.app/Resources/WebKit`; nothing is installed into the system. See
+`WebKitBundle/fetch-webkit.sh` for the details: the helper path patched in
+the bundled `libWPEWebKit`, GLib's stub libintl renamed beside GNU gettext's,
+and the load check that fails the build if the release does not fit the
+installed GNUstep. The WebKit headers in `WebKitBundle/Headers` must match the
+release; the build says so when they don't.
 
 ## Licence
 
