@@ -31,6 +31,30 @@ static NSMutableArray *sWindows = nil;
         return YES;
     return [super performKeyEquivalent:e];
 }
+
+/* Chrome's F11 and F12, next to the menu items' own shortcuts. Caught here:
+   a function key without modifiers goes straight to the first responder,
+   and the address field would take it as typing. */
+- (void)sendEvent:(NSEvent *)e
+{
+    if ([e type] == NSKeyDown
+        && ([e modifierFlags] & (NSCommandKeyMask | NSShiftKeyMask
+                                 | NSAlternateKeyMask | NSControlKeyMask)) == 0
+        && [[e charactersIgnoringModifiers] length] == 1) {
+        unichar c = [[e charactersIgnoringModifiers] characterAtIndex:0];
+        SEL action = c == NSF11FunctionKey ? @selector(toggleFullScreen:)
+                   : c == NSF12FunctionKey ? @selector(showDeveloperTools:) : NULL;
+        if (action && [NSApp sendAction:action to:nil from:self]) {
+            return;
+        }
+        /* Esc stops a page that is loading, as in Chrome, whichever view
+           has the focus; otherwise it is the focused control's. */
+        if (c == 0x1b && [(BrowserWindowController *)[self delegate] stopLoadingIfLoading]) {
+            return;
+        }
+    }
+    [super sendEvent:e];
+}
 @end
 
 @implementation BrowserWindowController
@@ -251,6 +275,17 @@ static NSMutableArray *sWindows = nil;
     [_tabView removeTabViewItem:[tab tabViewItem]];
     [_tabs removeObject:tab];
     [self tabDidChangeState:nil];
+}
+
+- (BOOL)stopLoadingIfLoading
+{
+    WebView *w = [self _currentWebView];
+
+    if (![w isLoading]) {
+        return NO;
+    }
+    [w stopLoading:nil];
+    return YES;
 }
 
 - (void)goBack:(id)sender    { (void)sender; [[self _currentWebView] goBack:nil]; }

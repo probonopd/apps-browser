@@ -10,6 +10,7 @@
 #import "BookmarksHistory.h"
 #import "BundledWebKit.h"
 #import "WebInspector.h"
+#import "FullScreen.h"
 
 @interface AppDelegate : NSObject
 { NSString *_startURL; BOOL _headless; NSString *_shotPath; }
@@ -66,6 +67,17 @@ static void addDeveloperMenu(NSMenu *view)
     [tools setKeyEquivalentModifierMask:NSCommandKeyMask | NSAlternateKeyMask];
 }
 
+/* Full screen and Developer Tools also answer to F11 and F12, as in Chrome
+   (BrowserWindowController.m); a menu item has room for one shortcut. */
+static void addFullScreenItem(NSMenu *view)
+{
+    NSMenuItem *item = (NSMenuItem *)[view addItemWithTitle:@"Enter Full Screen"
+                                                     action:@selector(toggleFullScreen:)
+                                              keyEquivalent:@"F"];
+
+    [item setKeyEquivalentModifierMask:NSCommandKeyMask];
+}
+
 static NSMenu *buildMenu(void)
 {
     NSMenu *menu = [[NSMenu alloc] initWithTitle:@"Browser"];
@@ -84,6 +96,7 @@ static NSMenu *buildMenu(void)
     /* Back and Forward are in the History menu (BookmarksHistory.h). */
     view = addSubmenu(menu, @"View");
     [view addItemWithTitle:@"Reload"     action:@selector(reloadOrStop:) keyEquivalent:@"r"];
+    addFullScreenItem(view);
     addDeveloperMenu(view);
     BFAddMenuItems(menu);   /* Find, View, Window › Downloads (BrowserFeatures.h) */
     return [menu autorelease];
@@ -106,6 +119,7 @@ static NSMenu *buildWebAppMenu(void)
     [view addItemWithTitle:@"Reload"     action:@selector(reloadOrStop:) keyEquivalent:@"r"];
     [view addItemWithTitle:@"Back"       action:@selector(goBack:)    keyEquivalent:@"["];
     [view addItemWithTitle:@"Forward"    action:@selector(goForward:) keyEquivalent:@"]"];
+    addFullScreenItem(view);
     addDeveloperMenu(view);
     return [menu autorelease];
 }
@@ -196,6 +210,22 @@ static NSMenu *buildWebAppMenu(void)
     }
     WIFindInspector([view mainFrameURL], [view mainFrameTitle],
                     self, @selector(openInspector:));
+}
+- (void)toggleFullScreen:(id)s
+{
+    NSWindow *w = [[self _controller] window];
+
+    (void)s;
+    FSSetFullScreen(w, !FSIsFullScreen(w));
+}
+- (BOOL)validateMenuItem:(NSMenuItem *)item
+{
+    if ([item action] == @selector(toggleFullScreen:)) {
+        NSWindow *w = [[self _controller] window];
+        [item setTitle:w && FSIsFullScreen(w) ? @"Exit Full Screen" : @"Enter Full Screen"];
+        return w != nil;
+    }
+    return YES;
 }
 - (void)openInspector:(NSString *)url
 {

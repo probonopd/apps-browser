@@ -27,7 +27,8 @@ Browser_OBJC_FILES = \
 	Source/BundledWebKit.m \
 	Source/LoadingBar.m \
 	Source/TabStrip.m \
-	Source/WebInspector.m
+	Source/WebInspector.m \
+	Source/FullScreen.m
 
 # Builds against WebKit.framework installed in /System/Library/Frameworks.
 # Without it, the prebuilt release of nextbsd/WebKit and the libraries it needs
@@ -50,6 +51,9 @@ endif
 ADDITIONAL_GUI_LIBS += -lWebKit
 # History.db (BookmarksHistory.h): the base system's SQLite.
 ADDITIONAL_GUI_LIBS += -lsqlite3
+# Xlib, to ask the window manager for full screen (Source/FullScreen.h)
+ADDITIONAL_INCLUDE_DIRS += $(shell pkg-config --cflags x11)
+ADDITIONAL_GUI_LIBS += $(shell pkg-config --libs x11)
 Browser_LIBRARIES_DEPEND_UPON += -lgnustep-gui -lgnustep-base
 # gnustep-make links the blocks runtime as NextBSD names it
 # (-L/usr/lib/system -lsystem_blocks; nextbsd/nextbsd#817).

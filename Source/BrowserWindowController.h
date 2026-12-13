@@ -36,6 +36,8 @@
 - (void)goBack:(id)sender;
 - (void)goForward:(id)sender;
 - (void)reloadOrStop:(id)sender;
+/* Esc: NO when nothing loads, so the key goes on to the focused view. */
+- (BOOL)stopLoadingIfLoading;
 - (void)focusURLField:(id)sender;
 - (void)urlEntered:(id)sender;
 - (void)loadURLString:(NSString *)s;
