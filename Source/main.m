@@ -188,7 +188,7 @@ int main(int argc, const char **argv)
     }
     /* The home page is also what the + button and Cmd-T open. */
     [[NSUserDefaults standardUserDefaults] registerDefaults:
-        [NSDictionary dictionaryWithObject:@"https://www.duckduckgo.com/"
+        [NSDictionary dictionaryWithObject:@"about:blank"
                                     forKey:@"Homepage"]];
     [d setStartURL:url ? url
                        : WAIsWebApp() ? WAStartURL()
