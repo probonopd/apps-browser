@@ -29,6 +29,7 @@ Browser_OBJC_FILES = \
 	Source/TabStrip.m \
 	Source/Glyphs.m \
 	Source/BrowserToolbar.m \
+	Source/PageDialogs.m \
 	Source/WebInspector.m \
 	Source/FullScreen.m
 
