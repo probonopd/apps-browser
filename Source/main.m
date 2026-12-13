@@ -16,29 +16,62 @@
 - (void)setShotPath:(NSString *)p;
 @end
 
-static NSMenu *buildMenu(void)
+/* A submenu of menu, as the global menu bar shows only submenus as menus:
+   an item without one would sit loose in the bar. */
+static NSMenu *addSubmenu(NSMenu *menu, NSString *title)
 {
-    NSMenu *menu = [[NSMenu alloc] initWithTitle:@"Browser"];
+    NSMenu *sub = [[[NSMenu alloc] initWithTitle:title] autorelease];
+    NSMenuItem *item = (NSMenuItem *)[menu addItemWithTitle:title action:NULL keyEquivalent:@""];
 
-    [menu addItemWithTitle:@"New Window" action:@selector(newWindow:) keyEquivalent:@"n"];
-    [menu addItemWithTitle:@"New Tab"    action:@selector(newTab:)    keyEquivalent:@"t"];
-    [menu addItemWithTitle:@"Open Location\u2026" action:@selector(focusURLField:) keyEquivalent:@"l"];
-    [menu addItemWithTitle:@"Close Tab"  action:@selector(closeTab:)  keyEquivalent:@"w"];
-    [menu addItemWithTitle:@"Reload"     action:@selector(reloadOrStop:) keyEquivalent:@"r"];
-    [menu addItemWithTitle:@"Back"       action:@selector(goBack:)    keyEquivalent:@"["];
-    [menu addItemWithTitle:@"Forward"    action:@selector(goForward:) keyEquivalent:@"]"];
+    [menu setSubmenu:sub forItem:item];
+    return sub;
+}
 
-    NSMenu *edit = [[NSMenu alloc] initWithTitle:@"Edit"];
+/* The application menu under the app's name: About, Hide, Quit. */
+static void addAppMenu(NSMenu *menu, NSString *name)
+{
+    NSMenu *app = addSubmenu(menu, name);
+
+    [app addItemWithTitle:[NSString stringWithFormat:@"About %@", name]
+                   action:@selector(orderFrontStandardAboutPanel:) keyEquivalent:@""];
+    [app addItem:[NSMenuItem separatorItem]];
+    [app addItemWithTitle:[NSString stringWithFormat:@"Hide %@", name]
+                   action:@selector(hide:) keyEquivalent:@"h"];
+    [app addItemWithTitle:@"Hide Others" action:@selector(hideOtherApplications:) keyEquivalent:@""];
+    [app addItemWithTitle:@"Show All" action:@selector(unhideAllApplications:) keyEquivalent:@""];
+    [app addItem:[NSMenuItem separatorItem]];
+    [app addItemWithTitle:[NSString stringWithFormat:@"Quit %@", name]
+                   action:@selector(terminate:) keyEquivalent:@"q"];
+}
+
+static void addEditMenu(NSMenu *menu)
+{
+    NSMenu *edit = addSubmenu(menu, @"Edit");
+
     [edit addItemWithTitle:@"Cut"       action:@selector(cut:)       keyEquivalent:@"x"];
     [edit addItemWithTitle:@"Copy"      action:@selector(copy:)      keyEquivalent:@"c"];
     [edit addItemWithTitle:@"Paste"     action:@selector(paste:)     keyEquivalent:@"v"];
     [edit addItemWithTitle:@"Select All" action:@selector(selectAll:) keyEquivalent:@"a"];
-    NSMenuItem *editItem = [menu addItemWithTitle:@"Edit" action:NULL keyEquivalent:@""];
-    [menu setSubmenu:edit forItem:editItem];
-    [edit release];
+}
 
-    [menu addItemWithTitle:@"Add to Dock\u2026" action:@selector(addToDock:) keyEquivalent:@""];
-    [menu addItemWithTitle:@"Quit" action:@selector(terminate:) keyEquivalent:@"q"];
+static NSMenu *buildMenu(void)
+{
+    NSMenu *menu = [[NSMenu alloc] initWithTitle:@"Browser"];
+    NSMenu *file, *view;
+
+    addAppMenu(menu, @"Browser");
+    file = addSubmenu(menu, @"File");
+    [file addItemWithTitle:@"New Window" action:@selector(newWindow:) keyEquivalent:@"n"];
+    [file addItemWithTitle:@"New Tab"    action:@selector(newTab:)    keyEquivalent:@"t"];
+    [file addItemWithTitle:@"Open Location\u2026" action:@selector(focusURLField:) keyEquivalent:@"l"];
+    [file addItem:[NSMenuItem separatorItem]];
+    [file addItemWithTitle:@"Close Tab"  action:@selector(closeTab:)  keyEquivalent:@"w"];
+    [file addItem:[NSMenuItem separatorItem]];
+    [file addItemWithTitle:@"Add to Dock\u2026" action:@selector(addToDock:) keyEquivalent:@""];
+    addEditMenu(menu);
+    /* Back and Forward are in the History menu (BookmarksHistory.h). */
+    view = addSubmenu(menu, @"View");
+    [view addItemWithTitle:@"Reload"     action:@selector(reloadOrStop:) keyEquivalent:@"r"];
     BFAddMenuItems(menu);   /* Find, View, Window › Downloads (BrowserFeatures.h) */
     return [menu autorelease];
 }
@@ -47,25 +80,19 @@ static NSMenu *buildMenu(void)
 static NSMenu *buildWebAppMenu(void)
 {
     NSMenu *menu = [[NSMenu alloc] initWithTitle:WAName()];
+    NSMenu *file, *view;
 
-    [menu addItemWithTitle:@"New Window" action:@selector(newWindow:) keyEquivalent:@"n"];
-    [menu addItemWithTitle:@"Close Window" action:@selector(performClose:) keyEquivalent:@"w"];
-    [menu addItemWithTitle:@"Reload"     action:@selector(reloadOrStop:) keyEquivalent:@"r"];
-    [menu addItemWithTitle:@"Back"       action:@selector(goBack:)    keyEquivalent:@"["];
-    [menu addItemWithTitle:@"Forward"    action:@selector(goForward:) keyEquivalent:@"]"];
-    [menu addItemWithTitle:@"Open in Browser" action:@selector(openInBrowser:) keyEquivalent:@"o"];
-
-    NSMenu *edit = [[NSMenu alloc] initWithTitle:@"Edit"];
-    [edit addItemWithTitle:@"Cut"       action:@selector(cut:)       keyEquivalent:@"x"];
-    [edit addItemWithTitle:@"Copy"      action:@selector(copy:)      keyEquivalent:@"c"];
-    [edit addItemWithTitle:@"Paste"     action:@selector(paste:)     keyEquivalent:@"v"];
-    [edit addItemWithTitle:@"Select All" action:@selector(selectAll:) keyEquivalent:@"a"];
-    NSMenuItem *editItem = (NSMenuItem *)[menu addItemWithTitle:@"Edit" action:NULL keyEquivalent:@""];
-    [menu setSubmenu:edit forItem:editItem];
-    [edit release];
-
-    [menu addItemWithTitle:@"Hide" action:@selector(hide:) keyEquivalent:@"h"];
-    [menu addItemWithTitle:@"Quit" action:@selector(terminate:) keyEquivalent:@"q"];
+    addAppMenu(menu, WAName());
+    file = addSubmenu(menu, @"File");
+    [file addItemWithTitle:@"New Window" action:@selector(newWindow:) keyEquivalent:@"n"];
+    [file addItemWithTitle:@"Open in Browser" action:@selector(openInBrowser:) keyEquivalent:@"o"];
+    [file addItem:[NSMenuItem separatorItem]];
+    [file addItemWithTitle:@"Close Window" action:@selector(performClose:) keyEquivalent:@"w"];
+    addEditMenu(menu);
+    view = addSubmenu(menu, @"View");
+    [view addItemWithTitle:@"Reload"     action:@selector(reloadOrStop:) keyEquivalent:@"r"];
+    [view addItemWithTitle:@"Back"       action:@selector(goBack:)    keyEquivalent:@"["];
+    [view addItemWithTitle:@"Forward"    action:@selector(goForward:) keyEquivalent:@"]"];
     return [menu autorelease];
 }
 

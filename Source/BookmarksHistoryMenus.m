@@ -315,30 +315,24 @@ void BHInstallMenus(NSMenu *main)
 {
     NSNotificationCenter *nc = [NSNotificationCenter defaultCenter];
     NSInteger at, i;
-    NSMenu *view;
+    NSMenu *view, *file;
     NSMenuItem *item;
 
     if (sMenus)
         return;
     sMenus = [BHMenuController new];
 
-    /* Back and Forward move to the History menu. */
-    while ((i = indexOfAction(main, @selector(goBack:))) >= 0)
-        [main removeItemAtIndex:i];
-    while ((i = indexOfAction(main, @selector(goForward:))) >= 0)
-        [main removeItemAtIndex:i];
-
-    /* Reopen Closed Tab, after Close Tab. */
-    i = indexOfAction(main, @selector(closeTab:));
+    /* Reopen Closed Tab, after Close Tab in the File menu. */
+    file = [[main itemWithTitle:@"File"] submenu];
+    i = indexOfAction(file, @selector(closeTab:));
     item = [[[NSMenuItem alloc] initWithTitle:@"Reopen Closed Tab"
                                        action:@selector(reopenClosedTab:)
                                 keyEquivalent:@"T"] autorelease];
     [item setTarget:sMenus];
-    [main insertItem:item atIndex:i >= 0 ? i + 1 : 0];
+    [file insertItem:item atIndex:i >= 0 ? i + 1 : 0];
 
-    /* View, History and Bookmarks go before Add to Dock (or Quit). */
-    at = indexOfAction(main, @selector(addToDock:));
-    if (at < 0) at = indexOfAction(main, @selector(terminate:));
+    /* View, History and Bookmarks go before Window. */
+    at = [main indexOfItemWithTitle:@"Window"];
     if (at < 0) at = [main numberOfItems];
 
     view = submenuTitled(main, @"View", at);
