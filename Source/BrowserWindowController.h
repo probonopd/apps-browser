@@ -4,6 +4,7 @@
  */
 
 #import <AppKit/AppKit.h>
+#import "LoadingBar.h"
 
 @class BrowserTab;
 
@@ -16,7 +17,7 @@
     NSButton            *_forwardButton;
     NSButton            *_reloadButton;
     NSTextField         *_urlField;
-    NSProgressIndicator *_progress;
+    LoadingBar          *_progress;
     NSTextField         *_status;
     NSString            *_downloadStatus;  /* shown when nothing is loading */
     NSMutableArray      *_tabs;

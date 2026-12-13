@@ -137,15 +137,9 @@ static NSMutableArray *sWindows = nil;
     [_barView addSubview:plus];
     BFInstallToolbarItems(self, _barView, _urlField);   /* Downloads */
 
-    /* Progress bar sits flush along the bottom edge of the control bar. */
-    _progress = [[NSProgressIndicator alloc]
-        initWithFrame:NSMakeRect(0, 0, NSWidth(b), 3.0)];
-    [_progress setIndeterminate:NO];
-    [_progress setMinValue:0.0];
-    [_progress setMaxValue:1.0];
-    [_progress setAutoresizingMask:NSViewWidthSizable];
-    [_progress setHidden:YES];
-    [_barView addSubview:_progress];
+    /* Inside the address field (LoadingBar.h). */
+    _progress = [[LoadingBar alloc] initWithFrame:NSZeroRect];
+    [_urlField addSubview:_progress];
 
     [cv addSubview:_barView];
 
@@ -350,11 +344,10 @@ static NSMutableArray *sWindows = nil;
     [_reloadButton setTitle:[w isLoading] ? @"Stop" : @"Reload"];
 
     if ([w isLoading]) {
-        [_progress setHidden:NO];
-        [_progress setDoubleValue:[w estimatedProgress]];
+        [_progress setFraction:[w estimatedProgress]];
         [_status setStringValue:@"Loading..."];
     } else {
-        [_progress setHidden:YES];
+        [_progress finish];
         [_status setStringValue:_downloadStatus ? _downloadStatus : @""];
     }
 

@@ -24,7 +24,8 @@ Browser_OBJC_FILES = \
 	Source/History.m \
 	Source/LibraryWindow.m \
 	Source/AddressSuggestions.m \
-	Source/BundledWebKit.m
+	Source/BundledWebKit.m \
+	Source/LoadingBar.m
 
 # Builds against WebKit.framework installed in /System/Library/Frameworks.
 # Without it, the prebuilt release of nextbsd/WebKit and the libraries it needs
