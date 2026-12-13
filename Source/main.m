@@ -9,6 +9,7 @@
 #import "BrowserFeatures.h"
 #import "BookmarksHistory.h"
 #import "BundledWebKit.h"
+#import "WebInspector.h"
 
 @interface AppDelegate : NSObject
 { NSString *_startURL; BOOL _headless; NSString *_shotPath; }
@@ -54,6 +55,17 @@ static void addEditMenu(NSMenu *menu)
     [edit addItemWithTitle:@"Select All" action:@selector(selectAll:) keyEquivalent:@"a"];
 }
 
+/* Where Chrome has it, so the shortcut people know works here too. */
+static void addDeveloperMenu(NSMenu *view)
+{
+    NSMenu *developer = addSubmenu(view, @"Developer");
+    NSMenuItem *tools = (NSMenuItem *)[developer addItemWithTitle:@"Developer Tools"
+                                                           action:@selector(showDeveloperTools:)
+                                                    keyEquivalent:@"i"];
+
+    [tools setKeyEquivalentModifierMask:NSCommandKeyMask | NSAlternateKeyMask];
+}
+
 static NSMenu *buildMenu(void)
 {
     NSMenu *menu = [[NSMenu alloc] initWithTitle:@"Browser"];
@@ -72,6 +84,7 @@ static NSMenu *buildMenu(void)
     /* Back and Forward are in the History menu (BookmarksHistory.h). */
     view = addSubmenu(menu, @"View");
     [view addItemWithTitle:@"Reload"     action:@selector(reloadOrStop:) keyEquivalent:@"r"];
+    addDeveloperMenu(view);
     BFAddMenuItems(menu);   /* Find, View, Window › Downloads (BrowserFeatures.h) */
     return [menu autorelease];
 }
@@ -93,6 +106,7 @@ static NSMenu *buildWebAppMenu(void)
     [view addItemWithTitle:@"Reload"     action:@selector(reloadOrStop:) keyEquivalent:@"r"];
     [view addItemWithTitle:@"Back"       action:@selector(goBack:)    keyEquivalent:@"["];
     [view addItemWithTitle:@"Forward"    action:@selector(goForward:) keyEquivalent:@"]"];
+    addDeveloperMenu(view);
     return [menu autorelease];
 }
 
@@ -166,6 +180,32 @@ static NSMenu *buildWebAppMenu(void)
 - (void)goForward:(id)s   { [[self _controller] goForward:s]; }
 - (void)reloadOrStop:(id)s { [[self _controller] reloadOrStop:s]; }
 - (void)focusURLField:(id)s { [[self _controller] focusURLField:s]; }
+- (void)showDeveloperTools:(id)s
+{
+    WebView *view = [[[self _controller] _currentTab] webView];
+
+    (void)s;
+    if (!view) {
+        NSBeep();
+        return;
+    }
+    /* Like Chrome, the same shortcut closes the inspector again. */
+    if (WIIsInspectorURL([view mainFrameURL])) {
+        [[view window] performClose:nil];
+        return;
+    }
+    WIFindInspector([view mainFrameURL], [view mainFrameTitle],
+                    self, @selector(openInspector:));
+}
+- (void)openInspector:(NSString *)url
+{
+    if (!url) {
+        NSRunAlertPanel(@"Developer Tools", @"WebKit does not list this page as inspectable.",
+                        @"OK", nil, nil);
+        return;
+    }
+    [BrowserWindowController openNewWindowWithURL:url];
+}
 @end
 
 int main(int argc, const char **argv)
@@ -174,6 +214,7 @@ int main(int argc, const char **argv)
     WAUpdateExecutable(argc, (char **)argv);
     WARepairWebApps();
     BWKPrepareBundledWebKit();
+    WIStartInspectorServer();
 
     NSAutoreleasePool *pool = [NSAutoreleasePool new];
     NSApplication *app = [NSApplication sharedApplication];

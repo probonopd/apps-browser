@@ -26,7 +26,8 @@ Browser_OBJC_FILES = \
 	Source/AddressSuggestions.m \
 	Source/BundledWebKit.m \
 	Source/LoadingBar.m \
-	Source/TabStrip.m
+	Source/TabStrip.m \
+	Source/WebInspector.m
 
 # Builds against WebKit.framework installed in /System/Library/Frameworks.
 # Without it, the prebuilt release of nextbsd/WebKit and the libraries it needs
