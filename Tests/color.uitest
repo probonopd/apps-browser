@@ -1,0 +1,19 @@
+#!/usr/bin/env run_uitest
+# Browser: a page's color input opens the color panel, and quitting with
+# the panel open ends the choice cleanly. Browser runs in English so the
+# panel has its English title.
+#
+# Run with: run_uitest Tests/color.uitest (Browser installed in SYSTEM)
+
+shell "/System/Applications/Browser.app/Browser -RestoreSession NO -NSLanguages '(English)' file://${testdir}/Fixtures/color.html >/dev/null 2>&1 &"
+wait 5s
+target application "Browser"
+wait until window "Color not chosen" timeout 30s
+
+# The input is at the top of the page, under the address field.
+hover textfield "file://${testdir}/Fixtures/color.html"
+shell "xdotool mousemove_relative -- -400 70 sleep 0.3 mousedown 1 sleep 0.2 mouseup 1"
+wait until window "Colors" timeout 10s
+
+select menu "Browser/Quit Browser"
+wait until not exists application "Browser" timeout 20s
