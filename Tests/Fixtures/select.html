@@ -1,0 +1,15 @@
+<!DOCTYPE html>
+<html><head><meta charset="utf-8"><title>Nothing chosen</title></head>
+<body style="margin:0">
+<!-- A drop-down list at the top of the page, tall enough to hit. -->
+<select id="pick" style="font-size:20px;width:300px;height:60px">
+  <option value="apple">Apple</option>
+  <option value="banana">Banana</option>
+  <option value="cherry">Cherry</option>
+</select>
+<script>
+document.getElementById("pick").onchange = function (e) {
+    document.title = "Chose " + e.target.value;
+};
+</script>
+</body></html>
