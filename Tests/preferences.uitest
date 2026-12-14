@@ -1,5 +1,6 @@
 #!/usr/bin/env run_uitest
-# Browser: Preferences, with the home page and the search engine.
+# Browser: Preferences, with the home page, the search engine, last
+# time's windows and the privacy protections.
 #
 # Run with: run_uitest Tests/preferences.uitest (Browser installed in SYSTEM)
 
@@ -13,6 +14,10 @@ assert menu item "Browser/Preferences…" shortcut "Cmd+,"
 select menu "Browser/Preferences…" and wait until window "Preferences" timeout 10s
 assert button "Set to Current Page" in window "Preferences"
 assert popup "DuckDuckGo" in window "Preferences"
+
+# On without the user doing anything.
+assert checkbox "Prevent cross-site tracking" checked
+assert checkbox "Keep videos quiet until I play them" checked
 
 # Choose the next engine: press on the pop-up, drag one item down (its
 # menu puts the chosen item over the button), release. Keys and separate

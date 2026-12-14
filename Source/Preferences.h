@@ -4,8 +4,8 @@
  * SPDX-License-Identifier: BSD-2-Clause
  */
 
-/* Browser > Preferences: the home page, the search engine and whether
- * last time's windows come back. */
+/* Browser > Preferences: the home page, the search engine, whether last
+ * time's windows come back, and the privacy protections. */
 #import <AppKit/AppKit.h>
 
 /* Brings the Preferences window up, building it the first time. */

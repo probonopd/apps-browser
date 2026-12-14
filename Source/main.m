@@ -13,6 +13,7 @@
 #import "FullScreen.h"
 #import "Preferences.h"
 #import "Session.h"
+#import "Privacy.h"
 
 @interface AppDelegate : NSObject
 { NSString *_startURL; BOOL _headless; NSString *_shotPath; }
@@ -296,6 +297,7 @@ int main(int argc, const char **argv)
        the desktop's own font that fontconfig names for sans-serif. The
        inspector asks for the system font and keeps Inter. */
     [[WebPreferences standardPreferences] setSansSerifFontFamily:@"Helvetica"];
+    PRApplyPrivacySettings();
 
     [app setMainMenu:WAIsWebApp() ? buildWebAppMenu() : buildMenu()];
     if (!WAIsWebApp()) BHInstallMenus([app mainMenu]);   /* Bookmarks, History */
