@@ -14,6 +14,7 @@
 #import "Glyphs.h"
 #import "ConnectionSecurity.h"
 #import "AppearanceMetrics.h"
+#import "SearchEngines.h"
 
 static NSString *const kToolbar = @"BrowserToolbar";
 static NSString *const kNavigation = @"BrowserNavigation";
@@ -86,10 +87,19 @@ static NSString *const kSearch = @"BrowserSearch";
 
     _searchField = [[NSSearchField alloc] initWithFrame:
         NSMakeRect(0, 0, METRICS_TOOLBAR_SEARCH_WIDTH, METRICS_TEXT_INPUT_FIELD_HEIGHT)];
-    [[_searchField cell] setPlaceholderString:@"DuckDuckGo"];
+    [[_searchField cell] setPlaceholderString:SECurrentEngineName()];
     [[_searchField cell] setSendsWholeSearchString:YES];
     [_searchField setTarget:self];
     [_searchField setAction:@selector(_searchEntered:)];
+    [[NSNotificationCenter defaultCenter] addObserver:self selector:@selector(_engineChanged:)
+                                                 name:SEEngineDidChangeNotification object:nil];
+}
+
+- (void)_engineChanged:(NSNotification *)n
+{
+    (void)n;
+    [[_searchField cell] setPlaceholderString:SECurrentEngineName()];
+    [_searchField setNeedsDisplay:YES];
 }
 
 - (NSToolbar *)_makeToolbar
@@ -188,7 +198,7 @@ static NSString *const kSearch = @"BrowserSearch";
                           [NSCharacterSet whitespaceCharacterSet]];
 
     if ([terms length]) {
-        [self loadURLString:[self searchURLFor:terms]];
+        [self loadURLString:SEURLForTerms(terms)];
     }
 }
 

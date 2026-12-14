@@ -11,6 +11,7 @@
 #import "BundledWebKit.h"
 #import "WebInspector.h"
 #import "FullScreen.h"
+#import "Preferences.h"
 
 @interface AppDelegate : NSObject
 { NSString *_startURL; BOOL _headless; NSString *_shotPath; }
@@ -44,6 +45,14 @@ static void addAppMenu(NSMenu *menu, NSString *name)
     [app addItem:[NSMenuItem separatorItem]];
     [app addItemWithTitle:[NSString stringWithFormat:@"Quit %@", name]
                    action:@selector(terminate:) keyEquivalent:@"q"];
+}
+
+/* After About, where every application has it; a web app has none. */
+static void addPreferencesItem(NSMenu *app)
+{
+    [app insertItemWithTitle:@"Preferences\u2026" action:@selector(showPreferences:)
+               keyEquivalent:@"," atIndex:1];
+    [app insertItem:[NSMenuItem separatorItem] atIndex:1];
 }
 
 static void addEditMenu(NSMenu *menu)
@@ -84,6 +93,7 @@ static NSMenu *buildMenu(void)
     NSMenu *file, *view;
 
     addAppMenu(menu, @"Browser");
+    addPreferencesItem([[menu itemAtIndex:0] submenu]);
     file = addSubmenu(menu, @"File");
     [file addItemWithTitle:@"New Window" action:@selector(newWindow:) keyEquivalent:@"n"];
     [file addItemWithTitle:@"New Tab"    action:@selector(newTab:)    keyEquivalent:@"t"];
@@ -186,6 +196,7 @@ static NSMenu *buildWebAppMenu(void)
     (void)s;
     [BrowserWindowController openNewWindowWithURL:WAIsWebApp() ? WAStartURL() : nil];
 }
+- (void)showPreferences:(id)s { (void)s; BPShowPreferences(); }
 - (void)addToDock:(id)s   { [[self _controller] addToDock:s]; }
 - (void)openInBrowser:(id)s { [[self _controller] openInBrowser:s]; }
 - (void)newTab:(id)s      { [[self _controller] newTab:s]; }

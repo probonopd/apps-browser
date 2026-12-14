@@ -11,6 +11,7 @@
 #import "Glyphs.h"
 #import "ConnectionSecurity.h"
 #import "AppearanceMetrics.h"
+#import "SearchEngines.h"
 
 #define STATUS_HEIGHT 18.0
 
@@ -165,6 +166,7 @@ static NSMutableArray *sWindows = nil;
 
 - (void)dealloc
 {
+    [[NSNotificationCenter defaultCenter] removeObserver:self];
     [_tabStrip release];
     [_tabs release];
     [_window release];
@@ -285,17 +287,7 @@ static NSMutableArray *sWindows = nil;
         return [@"https://" stringByAppendingString:s];
 
     /* Otherwise treat it as a search. */
-    return [self searchURLFor:s];
-}
-
-- (NSString *)searchURLFor:(NSString *)terms
-{
-    /* A query's own separators must not end the search terms early. */
-    NSMutableCharacterSet *allowed = [[[NSCharacterSet URLQueryAllowedCharacterSet]
-                                          mutableCopy] autorelease];
-    [allowed removeCharactersInString:@"&+=#"];
-    return [@"https://duckduckgo.com/?q=" stringByAppendingString:
-               [terms stringByAddingPercentEncodingWithAllowedCharacters:allowed]];
+    return SEURLForTerms(s);
 }
 
 - (void)urlEntered:(id)sender

@@ -8,6 +8,7 @@
 #import "BrowserTab.h"
 #import "BrowserFeatures.h"
 #import "Downloads.h"
+#import "SearchEngines.h"
 
 /* What is at (x, y), given as fractions of the view: {seen: the page has
  * had the right click, prevented: it handled it itself, link, linkText, image, alt, editable, selection:
@@ -175,15 +176,10 @@ static NSString *shortText(NSString *s, NSUInteger max)
     [NSThread detachNewThreadSelector:@selector(_fetchImage:) toTarget:self withObject:[self image]];
 }
 
-- (void)searchDuckDuckGo:(id)s
+- (void)searchSelection:(id)s
 {
     (void)s;
-    NSString *q = shortText([info objectForKey:@"selection"], 500);
-    NSString *enc = [q stringByAddingPercentEncodingWithAllowedCharacters:
-                         [NSCharacterSet URLQueryAllowedCharacterSet]];
-    enc = [[enc stringByReplacingOccurrencesOfString:@"&" withString:@"%26"]
-               stringByReplacingOccurrencesOfString:@"+" withString:@"%2B"];
-    openInNewTab(view, [@"https://duckduckgo.com/?q=" stringByAppendingString:enc], YES);
+    openInNewTab(view, SEURLForTerms(shortText([info objectForKey:@"selection"], 500)), YES);
 }
 
 - (void)cutText:(id)s   { [view cut:s]; }
@@ -235,8 +231,8 @@ static NSMenu *menuFor(WebView *w, NSDictionary *info)
     } else if ([sel length]) {
         if ([m numberOfItems]) [m addItem:[NSMenuItem separatorItem]];
         addItem(m, @"Copy", @selector(copySelection:), YES);
-        addItem(m, [NSString stringWithFormat:@"Search DuckDuckGo for “%@”",
-                       shortText(sel, 28)], @selector(searchDuckDuckGo:), YES);
+        addItem(m, [NSString stringWithFormat:@"Search %@ for “%@”", SECurrentEngineName(),
+                       shortText(sel, 28)], @selector(searchSelection:), YES);
     }
     if (![m numberOfItems]) {
         addItem(m, @"Back", @selector(back:), [w canGoBack]);

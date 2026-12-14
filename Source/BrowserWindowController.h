@@ -42,7 +42,6 @@
 - (BOOL)stopLoadingIfLoading;
 - (void)focusURLField:(id)sender;
 - (void)urlEntered:(id)sender;
-- (NSString *)searchURLFor:(NSString *)terms;
 /* The status line shows it while the pointer is on a link; nil when not. */
 - (void)showHoveredLink:(NSString *)url;
 - (void)loadURLString:(NSString *)s;

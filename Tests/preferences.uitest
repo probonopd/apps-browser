@@ -1,0 +1,27 @@
+#!/usr/bin/env run_uitest
+# Browser: Preferences, with the home page and the search engine.
+#
+# Run with: run_uitest Tests/preferences.uitest (Browser installed)
+
+launch application "Browser"
+wait until window "New Tab" timeout 30s
+
+assert menu item "Browser/Preferences…" shortcut "Cmd+,"
+select menu "Browser/Preferences…" and wait until window "Preferences" timeout 10s
+assert button "Set to Current Page" in window "Preferences"
+assert popup "DuckDuckGo" in window "Preferences"
+
+# Choose the next engine: press on the pop-up, drag one item down (its
+# menu puts the chosen item over the button), release. Keys and separate
+# clicks do not choose in an open pop-up menu here.
+hover popup "DuckDuckGo" in window "Preferences"
+shell "xdotool mousedown 1 sleep 0.6 mousemove_relative 0 12 sleep 0.2 mousemove_relative 0 10 sleep 0.4 mouseup 1"
+wait until popup "Startpage" in window "Preferences" timeout 5s
+
+# And back, so the test leaves the default as it was.
+hover popup "Startpage" in window "Preferences"
+shell "xdotool mousedown 1 sleep 0.6 mousemove_relative -- 0 -12 sleep 0.2 mousemove_relative -- 0 -10 sleep 0.4 mouseup 1"
+wait until popup "DuckDuckGo" in window "Preferences" timeout 5s
+
+select menu "Browser/Quit Browser"
+wait until not exists application "Browser" timeout 15s
