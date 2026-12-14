@@ -14,7 +14,8 @@ assert menu item "Window/Websites" exists
 
 # www.google.com sets cookies from its first page.
 select menu "File/Open Location…"
-type "https://www.google.com/"
+# Typed in one go: run_uitest's type gives each piece 2 s and is slow.
+shell "sleep 0.3; xdotool type --delay 1 'https://www.google.com/'"
 press key "Return"
 wait until button "Secure connection" timeout 30s
 wait 3s

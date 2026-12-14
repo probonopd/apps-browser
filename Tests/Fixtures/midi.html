@@ -5,7 +5,9 @@
 <script>
 document.getElementById("ask").onclick = function () {
     navigator.requestMIDIAccess().then(function (access) {
-        document.title = "MIDI " + access.inputs.size + " in " + access.outputs.size + " out";
+        /* The ports depend on what is plugged in; the test checks access only. */
+        document.title = "MIDI granted";
+        document.body.textContent = access.inputs.size + " in, " + access.outputs.size + " out";
     }, function (error) {
         document.title = "MIDI refused: " + error.name;
     });

@@ -13,27 +13,26 @@ wait until window "New Tab" timeout 30s
 
 # Encrypted, valid certificate: gray lock.
 select menu "File/Open Location…"
-type "https://www.heise.de/"
+# Typed in one go: run_uitest's type gives each piece 2 s and is slow.
+shell "sleep 0.3; xdotool type --delay 1 'https://www.heise.de/'"
 press key "Return"
 wait until button "Secure connection" timeout 30s
 
 # Not encrypted: open gray lock.
 select menu "File/Open Location…"
-type "http://neverssl.com/"
+shell "sleep 0.3; xdotool type --delay 1 'http://neverssl.com/'"
 press key "Return"
 wait until button "Not secure" timeout 30s
 
 # An authority checked the organization: green lock with its name.
 select menu "File/Open Location…"
-type "https://www.digicert.com"
-type "/"
+shell "sleep 0.3; xdotool type --delay 1 'https://www.digicert.com/'"
 press key "Return"
 wait until text contains "Secure connection to DigiCert" timeout 30s
 
 # Expired certificate: the warning; Go Back is the default answer.
 select menu "File/Open Location…"
-type "https://expired.badssl.c"
-type "om/"
+shell "sleep 0.3; xdotool type --delay 1 'https://expired.badssl.com/'"
 press key "Return"
 wait until text contains "This connection is not private" timeout 30s
 assert text contains "it has expired"
@@ -44,8 +43,7 @@ wait until not exists text "This connection is not private" timeout 10s
 
 # Visit Anyway: the page loads, under an open red lock.
 select menu "File/Open Location…"
-type "https://expired.badssl.c"
-type "om/"
+shell "sleep 0.3; xdotool type --delay 1 'https://expired.badssl.com/'"
 press key "Return"
 wait until button "Visit Anyway" timeout 30s
 click button "Visit Anyway"

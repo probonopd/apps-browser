@@ -14,7 +14,8 @@ target application "Browser"
 wait until window "New Tab" timeout 30s
 
 select menu "File/Open Location…"
-type "http://127.0.0.1:8768/"
+# Typed in one go: run_uitest's type gives each piece 2 s and is slow.
+shell "sleep 0.3; xdotool type --delay 1 'http://127.0.0.1:8768/'"
 press key "Return"
 wait until window "Serial not asked" timeout 20s
 

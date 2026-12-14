@@ -1,7 +1,6 @@
 #!/usr/bin/env run_uitest
 # Browser: a page asking for MIDI is asked about, gets MIDI access once
-# allowed, and the site's sheet changes the answer. Expects no MIDI device
-# plugged in, as on the test machine.
+# allowed, and the site's sheet changes the answer.
 #
 # Run with: run_uitest Tests/midi.uitest (Browser installed in SYSTEM)
 
@@ -13,7 +12,8 @@ target application "Browser"
 wait until window "New Tab" timeout 30s
 
 select menu "File/Open Location…"
-type "http://127.0.0.1:8767/"
+# Typed in one go: run_uitest's type gives each piece 2 s and is slow.
+shell "sleep 0.3; xdotool type --delay 1 'http://127.0.0.1:8767/'"
 press key "Return"
 wait until window "MIDI not asked" timeout 20s
 # The page is one big button, under the address field.
@@ -21,7 +21,7 @@ hover textfield "http://127.0.0.1:8767/"
 shell "xdotool mousemove_relative 0 200 sleep 0.3 mousedown 1 sleep 0.2 mouseup 1"
 wait until text contains "to use your MIDI devices?" timeout 20s
 click button "Allow"
-wait until window "MIDI 0 in 0 out" timeout 15s
+wait until window "MIDI granted" timeout 15s
 
 # Back to Ask, so the test leaves no answer behind.
 click button "Not secure"

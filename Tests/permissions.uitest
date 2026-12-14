@@ -12,7 +12,8 @@ target application "Browser"
 wait until window "New Tab" timeout 30s
 
 select menu "File/Open Location…"
-type "http://127.0.0.1:8765/"
+# Typed in one go: run_uitest's type gives each piece 2 s and is slow.
+shell "sleep 0.3; xdotool type --delay 1 'http://127.0.0.1:8765/'"
 press key "Return"
 wait until window "Notifications not asked" timeout 20s
 # WebKit asks only after the user did something on the page; the page is

@@ -12,11 +12,9 @@ target application "Browser"
 wait until window "New Tab" timeout 30s
 
 # prompt(): the default text is offered, Return accepts it.
-# run_uitest gives each type 2 s, so long addresses go in pieces.
 select menu "File/Open Location…"
-type "file://"
-type "${testdir}"
-type "/Fixtures/prompt.html"
+# Typed in one go: run_uitest's type gives each piece 2 s and is slow.
+shell "sleep 0.3; xdotool type --delay 1 'file://${testdir}/Fixtures/prompt.html'"
 press key "Return"
 wait until textfield "Ada" timeout 15s
 assert text contains "This page says:"
@@ -26,9 +24,7 @@ wait until window "prompt:Ada" timeout 10s
 
 # confirm(): Escape is Cancel, so the page hears false.
 select menu "File/Open Location…"
-type "file://"
-type "${testdir}"
-type "/Fixtures/confirm.html"
+shell "sleep 0.3; xdotool type --delay 1 'file://${testdir}/Fixtures/confirm.html'"
 press key "Return"
 wait until text contains "Delete everything?" timeout 15s
 press key "Escape"
@@ -36,9 +32,7 @@ wait until window "confirm:false" timeout 10s
 
 # alert(): the page waits until it is dismissed.
 select menu "File/Open Location…"
-type "file://"
-type "${testdir}"
-type "/Fixtures/alert.html"
+shell "sleep 0.3; xdotool type --delay 1 'file://${testdir}/Fixtures/alert.html'"
 press key "Return"
 wait until text contains "Hello from the page" timeout 15s
 assert not exists window "alert:done"

@@ -11,9 +11,8 @@ target application "Browser"
 wait until window "New Tab" timeout 30s
 
 select menu "File/Open Location…"
-type "file://"
-type "${testdir}"
-type "/Fixtures/hang.html"
+# Typed in one go: run_uitest's type gives each piece 2 s and is slow.
+shell "sleep 0.3; xdotool type --delay 1 'file://${testdir}/Fixtures/hang.html'"
 press key "Return"
 wait until window "Hang Fixture" timeout 15s
 wait 3s
@@ -29,9 +28,7 @@ wait until window "Page stopped working" timeout 15s
 
 # The tab works on: a new page loads in it.
 select menu "File/Open Location…"
-type "file://"
-type "${testdir}"
-type "/Fixtures/session-one.html"
+shell "sleep 0.3; xdotool type --delay 1 'file://${testdir}/Fixtures/session-one.html'"
 press key "Return"
 wait until window "Session One" timeout 15s
 
