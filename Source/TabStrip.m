@@ -21,6 +21,7 @@ static const NSTabViewType kType = NSTopTabsBezelBorder;
 static const CGFloat kMaxTabWidth = 200.0;
 static const CGFloat kCloseSize = 12.0;
 static const CGFloat kPadding = 3.0;
+static const CGFloat kIconSize = 16.0;
 
 @implementation TabStrip
 
@@ -131,7 +132,7 @@ static const CGFloat kPadding = 3.0;
     [x stroke];
 }
 
-- (void)drawLabel:(NSString *)label inRect:(NSRect)r
+- (void)drawLabel:(NSString *)label icon:(NSImage *)icon inRect:(NSRect)r
 {
     NSMutableParagraphStyle *style = [[[NSMutableParagraphStyle alloc] init] autorelease];
     NSDictionary *attrs;
@@ -146,6 +147,14 @@ static const CGFloat kPadding = 3.0;
     size = [label sizeWithAttributes:attrs];
     text = NSMakeRect(NSMinX(r) + kPadding, floor(NSMidY(r) - size.height / 2.0),
                       NSWidth(r) - 3.0 * kPadding - kCloseSize, size.height);
+    /* The site's icon first, as people find a tab by it before reading. */
+    if (icon) {
+        NSRect box = NSMakeRect(NSMinX(text), floor(NSMidY(r) - kIconSize / 2.0), kIconSize, kIconSize);
+        [icon drawInRect:box fromRect:NSZeroRect operation:NSCompositeSourceOver fraction:1.0
+          respectFlipped:YES hints:nil];
+        text.origin.x += kIconSize + kPadding;
+        text.size.width -= kIconSize + kPadding;
+    }
     [label drawInRect:text withAttributes:attrs];
 }
 
@@ -228,7 +237,7 @@ static const CGFloat kPadding = 3.0;
         }
         [theme drawTabFillInRect:r forPart:on ? GSTabSelectedFill : GSTabUnSelectedFill
                             type:kType];
-        [self drawLabel:[item label] inRect:r];
+        [self drawLabel:[item label] icon:[(BrowserTab *)[item identifier] icon] inRect:r];
         [self drawCloseButton:[self closeRect:i]
                         hover:i == _hoverClose && _pressedClose < 0
                       pressed:i == _pressedClose && _closeArmed];

@@ -24,6 +24,7 @@
     NSString               *_deferredURL;  /* restored, loads when first shown */
     NSString               *_pageURL;      /* the page shown: WebKit forgets it
                                               when the page's process ends */
+    NSImage                *_icon;         /* the site's, for the tab */
 }
 
 - (id)initWithController:(BrowserWindowController *)controller;
@@ -32,6 +33,8 @@
 - (void)close;
 - (NSTabViewItem *)tabViewItem;
 - (NSString *)title;
+/* The site's icon for the page; nil until it has one. */
+- (NSImage *)icon;
 - (double)progress;
 - (BOOL)isLoading;
 - (void)loadURLString:(NSString *)s;

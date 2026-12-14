@@ -126,12 +126,14 @@ static NSString *siteOfOrigin(NSString *origin)
     [_typedAddress release];
     [_deferredURL release];
     [_pageURL release];
+    [_icon release];
     [super dealloc];
 }
 
 - (WebView *)webView          { return _webView; }
 - (NSTabViewItem *)tabViewItem { return _item; }
 - (NSString *)title           { return _title; }
+- (NSImage *)icon             { return _icon; }
 - (double)progress            { return _progress; }
 - (BOOL)isLoading             { return _loading; }
 - (NSString *)typedAddress    { return _typedAddress; }
@@ -254,6 +256,9 @@ static NSString *const BrowserReturnSubmitsLikeClick =
     (void)f;
     [s evaluateJavaScript:BrowserReturnSubmitsLikeClick completionHandler:nil];
     BFPageDidCommit(self);   /* zoom, right-click menu, find */
+    /* Another page, maybe another site: its icon comes when known. */
+    [_icon release];
+    _icon = nil;
     if (_showingError)
         _showingError = NO;   /* Browser's own error page: not a visit */
     else {
@@ -293,6 +298,14 @@ static NSString *const BrowserReturnSubmitsLikeClick =
     (void)f;
     BHRecordVisit(s);   /* History */
     [self _notePageURL:[s mainFrameURL]];
+    [_controller tabDidChangeState:self];
+}
+
+- (void)webView:(WebView *)s didReceiveIcon:(NSImage *)image forFrame:(id)f
+{
+    (void)s; (void)f;
+    [_icon release];
+    _icon = [image retain];
     [_controller tabDidChangeState:self];
 }
 
