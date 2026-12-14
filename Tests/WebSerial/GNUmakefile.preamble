@@ -1,0 +1,11 @@
+ADDITIONAL_OBJCFLAGS += -Wall
+
+# What Browser links for Web Serial (GNUmakefile), and openpty for the
+# pseudo-terminals the tests use in place of a device.
+t_WebSerialPorts_C_FILES += ../../Source/WebSerialAccess.c
+t_WebSerialPorts_TOOL_LIBS += -lutil -lpthread -lm
+t_WebSerialAccess_TOOL_LIBS += -lutil
+WEBSERIAL_OS := $(shell uname -s)
+ifneq ($(filter FreeBSD NextBSD DragonFly,$(WEBSERIAL_OS)),)
+t_WebSerialPorts_TOOL_LIBS += -ldevinfo
+endif

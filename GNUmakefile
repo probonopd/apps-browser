@@ -44,10 +44,17 @@ Browser_OBJC_FILES = \
 	Source/SiteSheet.m \
 	Source/WebsitesWindow.m \
 	Source/TrackingCodes.m \
-	Source/WebMIDI.m
+	Source/PageBridge.m \
+	Source/SheetControls.m \
+	Source/WebMIDI.m \
+	Source/WebSerial.m \
+	Source/SerialChooser.m
 Browser_C_FILES = \
+	Source/WakeQueue.c \
 	Source/WebMIDIBytes.c \
-	Source/WebMIDIPorts.c
+	Source/WebMIDIPorts.c \
+	Source/WebSerialPorts.c \
+	Source/WebSerialAccess.c
 
 # Builds against WebKit.framework installed in /System/Library/Frameworks.
 # Without it, the prebuilt release of nextbsd/WebKit and the libraries it needs
@@ -79,6 +86,12 @@ endif
 ifeq ($(WEBMIDI_OS),OpenBSD)
 ADDITIONAL_GUI_LIBS += -lsndio
 endif
+# Web Serial (Source/WebSerialPorts.h): the device tree, for USB ids, on
+# FreeBSD, NextBSD and DragonFly.
+ifneq ($(filter FreeBSD NextBSD DragonFly,$(WEBMIDI_OS)),)
+ADDITIONAL_GUI_LIBS += -ldevinfo
+endif
+ADDITIONAL_GUI_LIBS += -lm
 ADDITIONAL_CFLAGS += -Wall
 # Xlib, to ask the window manager for full screen (Source/FullScreen.h)
 ADDITIONAL_INCLUDE_DIRS += $(shell pkg-config --cflags x11)
@@ -90,9 +103,18 @@ Browser_LIBRARIES_DEPEND_UPON += -lgnustep-gui -lgnustep-base
 # Application icon: one TIFF holding 48, 64, 128 and 256 pixel versions.
 Browser_APPLICATION_ICON = Browser.tiff
 Browser_RESOURCE_FILES = Resources/Browser.tiff Resources/Browser.help \
-	Resources/WebMIDIPage.js Resources/WebMIDIBridge.js
+	Resources/PageBridge.js Resources/WebMIDIPage.js Resources/WebSerialPage.js
 
 include $(GNUSTEP_MAKEFILES)/application.make
+
+# Web Serial opens a port the user may not open through this helper under
+# sudo (Source/WebSerialAccess.h); it is a plain C tool in Resources.
+SERIAL_PORT_OPENER = $(GNUSTEP_BUILD_DIR)/$(APP_NAME).app/Resources/SerialPortOpener
+
+after-all:: $(SERIAL_PORT_OPENER)
+
+$(SERIAL_PORT_OPENER): Source/SerialPortOpener.c Source/WebSerialAccess.c Source/WebSerialAccess.h
+	$(CC) -Wall -O2 -o $@ Source/SerialPortOpener.c Source/WebSerialAccess.c
 
 ifeq ($(SYSTEM_WEBKIT),)
 before-all:: $(WEBKIT_STAGE)/.done

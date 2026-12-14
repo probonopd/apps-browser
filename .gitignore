@@ -3,3 +3,4 @@ derived_src/
 *.app/
 WebKitBundle/stage/
 WebKitBundle/download/
+Tests/*/Source/

@@ -1,0 +1,41 @@
+#!/usr/bin/env run_uitest
+# Browser: requestPort() puts up the port chooser on the tab's window, it
+# lists the serial ports, and canceling it rejects with NotFoundError.
+# Expects the test Pi's device: a CH9102 at /dev/cuaU0, which Browser names
+# "USB Single Serial (cuaU0)". Nothing is chosen, so no grant is left behind.
+#
+# Run with: run_uitest Tests/serial.uitest (Browser installed in SYSTEM)
+
+shell "${testdir}/Fixtures/serve.sh ${testdir}/Fixtures/serial.html 8768 >/dev/null 2>&1 &"
+# Last time's windows would come back instead of a new one.
+shell "/System/Applications/Browser.app/Browser -RestoreSession NO >/dev/null 2>&1 &"
+wait 5s
+target application "Browser"
+wait until window "New Tab" timeout 30s
+
+select menu "File/Open Location…"
+type "http://127.0.0.1:8768/"
+press key "Return"
+wait until window "Serial not asked" timeout 20s
+
+# requestPort() needs the user's click; the page is one big button, under
+# the address field.
+hover textfield "http://127.0.0.1:8768/"
+shell "xdotool mousemove_relative 0 200 sleep 0.3 mousedown 1 sleep 0.2 mouseup 1"
+wait until text contains "wants to connect to a serial port" timeout 20s
+click button "Cancel"
+wait until window "Serial refused: NotFoundError" timeout 10s
+
+# Again, and the chooser lists the port.
+hover textfield "http://127.0.0.1:8768/"
+shell "xdotool mousemove_relative 0 200 sleep 0.3 mousedown 1 sleep 0.2 mouseup 1"
+wait until text contains "wants to connect to a serial port" timeout 20s
+wait until row "USB Single Serial (cuaU0)" timeout 5s
+click row "USB Single Serial (cuaU0)"
+assert button "Connect" enabled
+click button "Cancel"
+wait until window "Serial refused: NotFoundError" timeout 10s
+
+select menu "Browser/Quit Browser"
+wait until not exists application "Browser" timeout 20s
+shell "pkill -f Fixtures/serve.sh"

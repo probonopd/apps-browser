@@ -5,20 +5,14 @@
  */
 
 #import "WebMIDI.h"
+#import "PageBridge.h"
 
+#include "WakeQueue.h"
 #include "WebMIDIBytes.h"
 #include "WebMIDIPorts.h"
 
-#include <errno.h>
-#include <fcntl.h>
-#include <pthread.h>
 #include <stdlib.h>
 #include <string.h>
-#include <unistd.h>
-
-/* The bridge's world and handler; the page's own scripts can reach neither. */
-static NSString *const kWorld = @"BrowserWebMIDI";
-static NSString *const kHandler = @"browserWebMIDI";
 
 #define MAX_PORTS 64
 /* A poll the page left waiting is answered empty after this long, and a
@@ -27,52 +21,12 @@ static NSString *const kHandler = @"browserWebMIDI";
 static const NSTimeInterval kPollTimeout = 25.0;
 static const NSTimeInterval kSessionTimeout = 15.0;
 
-/* ---- what the reader threads hand to the main thread ----
- * Records of [token][length][bytes] in one buffer, and a byte down a pipe
- * that wakes the run loop: the reader threads run no Objective-C. */
-
-#define QUEUE_MAX (4 * 1024 * 1024)
-
-static pthread_mutex_t queueLock = PTHREAD_MUTEX_INITIALIZER;
-static uint8_t *queueBytes;
-static size_t queueLength, queueCapacity;
-static int queueOverflowed;
-static int wakePipe[2] = {-1, -1};
+/* Messages from the reader threads, each with its input's token. */
+static WQQueue *midiQueue;
 
 static void enqueue(void *context, const uint8_t *message, size_t length)
 {
-    uint32_t header[2] = {(uint32_t)(uintptr_t)context, (uint32_t)length};
-    size_t need = sizeof header + length;
-    int wasEmpty;
-
-    pthread_mutex_lock(&queueLock);
-    if (queueLength + need > queueCapacity) {
-        size_t capacity = queueCapacity ? queueCapacity : 4096;
-        uint8_t *bigger;
-        while (capacity < queueLength + need) {
-            capacity *= 2;
-        }
-        bigger = capacity <= QUEUE_MAX ? realloc(queueBytes, capacity) : NULL;
-        if (bigger == NULL) {
-            /* The main thread is not keeping up: drop rather than grow
-             * without end. */
-            queueOverflowed = 1;
-            pthread_mutex_unlock(&queueLock);
-            return;
-        }
-        queueBytes = bigger;
-        queueCapacity = capacity;
-    }
-    wasEmpty = queueLength == 0;
-    memcpy(queueBytes + queueLength, header, sizeof header);
-    memcpy(queueBytes + queueLength + sizeof header, message, length);
-    queueLength += need;
-    pthread_mutex_unlock(&queueLock);
-    if (wasEmpty) {
-        char b = 0;
-        /* A full pipe already wakes the main thread. */
-        (void)write(wakePipe[1], &b, 1);
-    }
+    WQPush(midiQueue, (uint32_t)(uintptr_t)context, 0, message, length);
 }
 
 /* ---- sessions: one per frame that uses Web MIDI ---- */
@@ -181,13 +135,6 @@ static NSArray *bytesArray(const uint8_t *bytes, size_t length)
     return a;
 }
 
-static NSArray *runLoopModes(void)
-{
-    /* MIDI goes on while a menu is open or a sheet is up. */
-    return [NSArray arrayWithObjects:NSDefaultRunLoopMode, NSModalPanelRunLoopMode,
-                                     NSEventTrackingRunLoopMode, nil];
-}
-
 @implementation WMHub
 
 + (WMHub *)sharedHub
@@ -215,18 +162,17 @@ static NSArray *runLoopModes(void)
     openOutputs = [[NSMutableDictionary alloc] init];
     inputs = [[NSArray alloc] init];
     outputs = [[NSArray alloc] init];
-    if (pipe(wakePipe) != 0) {
-        [NSException raise:NSInternalInconsistencyException
-                    format:@"Web MIDI: no pipe: %s", strerror(errno)];
+    {
+        char error[128] = "";
+        midiQueue = WQCreate(error, sizeof error);
+        if (!midiQueue) {
+            [NSException raise:NSInternalInconsistencyException format:@"Web MIDI: %s", error];
+        }
     }
-    fcntl(wakePipe[0], F_SETFL, O_NONBLOCK);
-    fcntl(wakePipe[1], F_SETFL, O_NONBLOCK);
-    fcntl(wakePipe[0], F_SETFD, FD_CLOEXEC);
-    fcntl(wakePipe[1], F_SETFD, FD_CLOEXEC);
-    e = [runLoopModes() objectEnumerator];
+    e = [PBRunLoopModes() objectEnumerator];
     while ((mode = [e nextObject])) {
-        [[NSRunLoop currentRunLoop] addEvent:(void *)(intptr_t)wakePipe[0] type:ET_RDESC
-                                     watcher:self forMode:mode];
+        [[NSRunLoop currentRunLoop] addEvent:(void *)(intptr_t)WQDescriptor(midiQueue)
+                                        type:ET_RDESC watcher:self forMode:mode];
     }
     return self;
 }
@@ -431,7 +377,7 @@ static NSArray *runLoopModes(void)
         [openOutputs removeAllObjects];
     }
     if ([all count] && !timer) {
-        NSEnumerator *m = [runLoopModes() objectEnumerator];
+        NSEnumerator *m = [PBRunLoopModes() objectEnumerator];
         NSString *mode;
         timer = [[NSTimer timerWithTimeInterval:1.0 target:self selector:@selector(tick:)
                                        userInfo:nil repeats:YES] retain];
@@ -449,9 +395,10 @@ static NSArray *runLoopModes(void)
 - (void)receivedEvent:(void *)data type:(RunLoopEventType)type extra:(void *)extra
               forMode:(NSString *)mode
 {
-    char drain[64];
     uint8_t *bytes;
-    size_t length, at = 0;
+    size_t length, at = 0, n;
+    uint32_t token, kind;
+    const uint8_t *m;
     int overflowed;
     NSArray *all = [self sessions];
     NSMutableSet *touched = [NSMutableSet set];
@@ -460,43 +407,29 @@ static NSArray *runLoopModes(void)
     (void)type;
     (void)extra;
     (void)mode;
-    while (read(wakePipe[0], drain, sizeof drain) > 0) {
-    }
-    pthread_mutex_lock(&queueLock);
-    bytes = queueBytes;
-    length = queueLength;
-    overflowed = queueOverflowed;
-    queueBytes = NULL;
-    queueLength = queueCapacity = 0;
-    queueOverflowed = 0;
-    pthread_mutex_unlock(&queueLock);
+    bytes = WQTake(midiQueue, &length, &overflowed);
     if (overflowed) {
         NSLog(@"Web MIDI: input came faster than pages took it; some was dropped");
     }
-    while (at + 2 * sizeof(uint32_t) <= length) {
-        uint32_t header[2];
+    while (WQNext(bytes, length, &at, &token, &kind, &m, &n)) {
         NSString *identifier;
-        const uint8_t *m;
         NSDictionary *event = nil;
         NSEnumerator *e;
         WMSession *s;
 
-        memcpy(header, bytes + at, sizeof header);
-        m = bytes + at + sizeof header;
-        at += sizeof header + header[1];
-        identifier = [inputTokens objectForKey:[NSNumber numberWithUnsignedInt:header[0]]];
+        identifier = [inputTokens objectForKey:[NSNumber numberWithUnsignedInt:token]];
         if (!identifier) {
             continue;   /* closed since */
         }
         e = [all objectEnumerator];
         while ((s = [e nextObject])) {
             if (!s->granted || ![s->openInputs containsObject:identifier]
-                || (WMIsSysex(m, header[1]) && !s->sysex)) {
+                || (WMIsSysex(m, n) && !s->sysex)) {
                 continue;
             }
             if (!event) {
                 event = [NSDictionary dictionaryWithObjectsAndKeys:@"message", @"event",
-                                      identifier, @"port", bytesArray(m, header[1]), @"data",
+                                      identifier, @"port", bytesArray(m, n), @"data",
                                       nil];
             }
             [s->events addObject:event];
@@ -586,45 +519,6 @@ static NSArray *runLoopModes(void)
 
 @end
 
-/* "https://example.org", "http://localhost:8000": as a page's
- * location.origin gives it; nil for one without (file:, about:). */
-static NSString *originOfURL(NSURL *url)
-{
-    NSString *scheme = [[url scheme] lowercaseString];
-    NSString *host = [[url host] lowercaseString];
-    NSNumber *port = [url port];
-
-    if (!host || !([scheme isEqualToString:@"http"] || [scheme isEqualToString:@"https"])) {
-        return nil;
-    }
-    if ([host rangeOfString:@":"].location != NSNotFound && ![host hasPrefix:@"["]) {
-        host = [NSString stringWithFormat:@"[%@]", host];
-    }
-    if (port && !(([scheme isEqualToString:@"http"] && [port intValue] == 80)
-                  || ([scheme isEqualToString:@"https"] && [port intValue] == 443))) {
-        return [NSString stringWithFormat:@"%@://%@:%@", scheme, host, port];
-    }
-    return [NSString stringWithFormat:@"%@://%@", scheme, host];
-}
-
-/* A secure context: https, or this computer. */
-static BOOL isTrustworthy(NSURL *url)
-{
-    NSString *host = [[url host] lowercaseString];
-
-    if ([[[url scheme] lowercaseString] isEqualToString:@"https"]) {
-        return YES;
-    }
-    return [host isEqualToString:@"localhost"] || [host hasSuffix:@".localhost"]
-        || [host isEqualToString:@"127.0.0.1"] || [host isEqualToString:@"::1"]
-        || [host isEqualToString:@"[::1]"];
-}
-
-static NSString *errorString(NSString *name, NSString *message)
-{
-    return [NSString stringWithFormat:@"%@: %@", name, message];
-}
-
 @implementation WMPage
 
 - (id)initWithView:(WebView *)aView
@@ -658,7 +552,7 @@ static NSString *errorString(NSString *name, NSString *message)
 - (void)answer:(id<WebScriptMessageReply>)reply session:(WMSession *)s wantsSysex:(BOOL)sysex
 {
     if (!s->granted || (sysex && !s->sysex)) {
-        [reply replyWithErrorMessage:errorString(@"NotAllowedError",
+        [reply replyWithErrorMessage:PBErrorString(@"NotAllowedError",
                                                  @"MIDI access was not allowed")];
         return;
     }
@@ -684,7 +578,7 @@ static NSString *errorString(NSString *name, NSString *message)
 - (void)ask:(WMSession *)s
 {
     id delegate = [view uiDelegate];
-    NSString *origin = originOfURL([NSURL URLWithString:[view mainFrameURL]]);
+    NSString *origin = PBOriginOfURL([NSURL URLWithString:[view mainFrameURL]]);
     BOOL wantsSysex = NO;
     NSEnumerator *e = [s->waiting objectEnumerator];
     NSArray *request;
@@ -733,7 +627,7 @@ static NSString *errorString(NSString *name, NSString *message)
     NSString *failure = [[WMHub sharedHub] refresh];
 
     if (failure) {
-        [reply replyWithErrorMessage:errorString(@"NotSupportedError", failure)];
+        [reply replyWithErrorMessage:PBErrorString(@"NotSupportedError", failure)];
         return;
     }
     if (s->granted && (!wantsSysex || s->sysex)) {
@@ -754,7 +648,7 @@ static NSString *errorString(NSString *name, NSString *message)
     WMHub *hub = [WMHub sharedHub];
 
     if (![hub hasInput:port]) {
-        [reply replyWithErrorMessage:errorString(@"InvalidAccessError",
+        [reply replyWithErrorMessage:PBErrorString(@"InvalidAccessError",
                                                  @"no such MIDI input")];
         return;
     }
@@ -762,7 +656,7 @@ static NSString *errorString(NSString *name, NSString *message)
     [hub reconcile];
     if (![hub isInputOpen:port]) {
         [s->openInputs removeObject:port];
-        [reply replyWithErrorMessage:errorString(@"InvalidAccessError", [hub errorOfInput:port])];
+        [reply replyWithErrorMessage:PBErrorString(@"InvalidAccessError", [hub errorOfInput:port])];
         return;
     }
     [reply replyWithObject:[NSNumber numberWithBool:YES]];
@@ -776,7 +670,7 @@ static NSString *errorString(NSString *name, NSString *message)
     NSUInteger i;
 
     if (![data isKindOfClass:[NSArray class]]) {
-        [reply replyWithErrorMessage:errorString(@"TypeError", @"no MIDI data")];
+        [reply replyWithErrorMessage:PBErrorString(@"TypeError", @"no MIDI data")];
         return;
     }
     for (i = 0; i < [data count]; i++) {
@@ -784,7 +678,7 @@ static NSString *errorString(NSString *name, NSString *message)
         uint8_t b;
         if (![n isKindOfClass:[NSNumber class]] || [n intValue] < 0 || [n intValue] > 255
             || [n doubleValue] != [n intValue]) {
-            [reply replyWithErrorMessage:errorString(@"TypeError", @"MIDI data must be bytes")];
+            [reply replyWithErrorMessage:PBErrorString(@"TypeError", @"MIDI data must be bytes")];
             return;
         }
         b = (uint8_t)[n intValue];
@@ -793,10 +687,10 @@ static NSString *errorString(NSString *name, NSString *message)
     /* The page checked this too, but the page's check is the page's. */
     switch (WMCheckOutgoing([bytes bytes], [bytes length], s->sysex)) {
     case WMCheckInvalid:
-        [reply replyWithErrorMessage:errorString(@"TypeError", @"not a valid MIDI message")];
+        [reply replyWithErrorMessage:PBErrorString(@"TypeError", @"not a valid MIDI message")];
         return;
     case WMCheckSysexDenied:
-        [reply replyWithErrorMessage:errorString(@"InvalidAccessError",
+        [reply replyWithErrorMessage:PBErrorString(@"InvalidAccessError",
                                                  @"system exclusive messages need sysex access")];
         return;
     case WMCheckOK:
@@ -816,12 +710,11 @@ static NSString *errorString(NSString *name, NSString *message)
 {
     NSDictionary *body = [message body];
     NSString *op, *sessionId, *port;
-    NSURL *top = [NSURL URLWithString:[view mainFrameURL]];
     WMSession *s;
 
     (void)controller;
     if (![body isKindOfClass:[NSDictionary class]]) {
-        [reply replyWithErrorMessage:errorString(@"TypeError", @"bad Web MIDI message")];
+        [reply replyWithErrorMessage:PBErrorString(@"TypeError", @"bad Web MIDI message")];
         return;
     }
     op = [body objectForKey:@"op"];
@@ -829,7 +722,7 @@ static NSString *errorString(NSString *name, NSString *message)
     port = [body objectForKey:@"port"];
     if (![op isKindOfClass:[NSString class]] || ![sessionId isKindOfClass:[NSString class]]
         || (port && ![port isKindOfClass:[NSString class]])) {
-        [reply replyWithErrorMessage:errorString(@"TypeError", @"bad Web MIDI message")];
+        [reply replyWithErrorMessage:PBErrorString(@"TypeError", @"bad Web MIDI message")];
         return;
     }
     s = [sessions objectForKey:sessionId];
@@ -841,18 +734,14 @@ static NSString *errorString(NSString *name, NSString *message)
         return;
     }
     if (!s) {
-        NSString *origin = [body objectForKey:@"origin"];
+        NSString *refusal;
         if (![op isEqualToString:@"request"]) {
-            [reply replyWithErrorMessage:errorString(@"InvalidStateError", @"no MIDI access")];
+            [reply replyWithErrorMessage:PBErrorString(@"InvalidStateError", @"no MIDI access")];
             return;
         }
-        /* A frame of another site would use what the user allowed the
-         * page's site; the bridge's origin is the frame's own, which the
-         * page cannot change. */
-        if (!isTrustworthy(top) || ![origin isKindOfClass:[NSString class]]
-            || ![origin isEqualToString:originOfURL(top)]) {
-            [reply replyWithErrorMessage:errorString(@"SecurityError",
-                @"MIDI is for secure pages and frames of the page's own site")];
+        refusal = PBCheckFrame(view, [body objectForKey:@"origin"], @"MIDI");
+        if (refusal) {
+            [reply replyWithErrorMessage:refusal];
             return;
         }
         s = [[[WMSession alloc] init] autorelease];
@@ -871,7 +760,7 @@ static NSString *errorString(NSString *name, NSString *message)
         return;
     }
     if (!s->granted) {
-        [reply replyWithErrorMessage:errorString(@"InvalidStateError", @"no MIDI access")];
+        [reply replyWithErrorMessage:PBErrorString(@"InvalidStateError", @"no MIDI access")];
         return;
     }
     if ([op isEqualToString:@"poll"]) {
@@ -892,41 +781,14 @@ static NSString *errorString(NSString *name, NSString *message)
     } else if ([op isEqualToString:@"send"]) {
         [self send:body session:s reply:reply];
     } else {
-        [reply replyWithErrorMessage:errorString(@"TypeError", @"unknown Web MIDI call")];
+        [reply replyWithErrorMessage:PBErrorString(@"TypeError", @"unknown Web MIDI call")];
     }
 }
 
 @end
 
-static NSString *script(NSString *name)
-{
-    NSString *path = [[NSBundle mainBundle] pathForResource:name ofType:@"js"];
-    NSString *source = path ? [NSString stringWithContentsOfFile:path
-                                                        encoding:NSUTF8StringEncoding
-                                                           error:NULL] : nil;
-
-    if (!source) {
-        [NSException raise:NSInternalInconsistencyException
-                    format:@"Web MIDI: %@.js is missing from Browser's resources", name];
-    }
-    return source;
-}
-
 void WMEnableWebMIDI(WebView *view)
 {
-    WebUserContentController *content = [view userContentController];
-    WMPage *page = [[[WMPage alloc] initWithView:view] autorelease];
-    WebUserScript *pageScript, *bridge;
-
-    pageScript = [[[WebUserScript alloc] initWithSource:script(@"WebMIDIPage")
-                                          injectionTime:WebUserScriptInjectAtDocumentStart
-                                       forMainFrameOnly:NO
-                                              worldName:nil] autorelease];
-    bridge = [[[WebUserScript alloc] initWithSource:script(@"WebMIDIBridge")
-                                      injectionTime:WebUserScriptInjectAtDocumentStart
-                                   forMainFrameOnly:NO
-                                          worldName:kWorld] autorelease];
-    [content addUserScript:pageScript];
-    [content addUserScript:bridge];
-    [content addScriptMessageHandler:page name:kHandler worldName:kWorld];
+    PBAddPageAPI(view, @"WebMIDI", @"Web MIDI",
+                 [[[WMPage alloc] initWithView:view] autorelease]);
 }

@@ -1,0 +1,57 @@
+/*
+ * Copyright (c) 2026 Simon Peter
+ *
+ * SPDX-License-Identifier: BSD-2-Clause
+ */
+
+#import "SheetControls.h"
+#import "AppearanceMetrics.h"
+
+/* The cell's own measure gives one line here for text that wraps, so the
+   text is laid out as a text view would. */
+static CGFloat textHeight(NSString *text, NSFont *font, CGFloat width)
+{
+    NSTextStorage *storage = [[[NSTextStorage alloc] initWithString:text
+        attributes:[NSDictionary dictionaryWithObject:font forKey:NSFontAttributeName]] autorelease];
+    NSLayoutManager *layout = [[[NSLayoutManager alloc] init] autorelease];
+    /* The cell insets its text by a couple of points on each side. */
+    NSTextContainer *container = [[[NSTextContainer alloc]
+        initWithContainerSize:NSMakeSize(width - 4, 1.0e6)] autorelease];
+
+    [layout addTextContainer:container];
+    [storage addLayoutManager:layout];
+    [layout glyphRangeForTextContainer:container];
+    return ceil(NSHeight([layout usedRectForTextContainer:container])) + 4;
+}
+
+NSTextField *SCLabel(NSString *text, CGFloat width, NSFont *font)
+{
+    NSTextField *t = [[[NSTextField alloc] initWithFrame:NSMakeRect(0, 0, width, 10)] autorelease];
+
+    [t setStringValue:text];
+    [t setEditable:NO];
+    [t setSelectable:NO];
+    [t setBezeled:NO];
+    [t setBordered:NO];
+    [t setDrawsBackground:NO];
+    [t setFont:font];
+    [[t cell] setWraps:YES];
+    [t setFrameSize:NSMakeSize(width, textHeight(text, font, width))];
+    return t;
+}
+
+NSButton *SCButton(NSString *title, id target, SEL action)
+{
+    NSButton *b = [[[NSButton alloc] initWithFrame:
+        NSMakeRect(0, 0, METRICS_BUTTON_MIN_WIDTH, METRICS_BUTTON_HEIGHT)] autorelease];
+
+    [b setTitle:title];
+    [b setBezelStyle:NSRoundedBezelStyle];
+    [b setTarget:target];
+    [b setAction:action];
+    [b sizeToFit];
+    if (NSWidth([b frame]) < METRICS_BUTTON_MIN_WIDTH) {
+        [b setFrameSize:NSMakeSize(METRICS_BUTTON_MIN_WIDTH, NSHeight([b frame]))];
+    }
+    return b;
+}

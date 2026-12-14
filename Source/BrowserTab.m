@@ -14,6 +14,7 @@
 #import "Downloads.h"
 #import "BookmarksHistory.h"
 #import "WebMIDI.h"
+#import "WebSerial.h"
 
 @implementation BrowserTab
 
@@ -32,6 +33,7 @@
     [_webView setDownloadDelegate:self];
     [_webView setPolicyDelegate:self];
     WMEnableWebMIDI(_webView);
+    WSEnableWebSerial(_webView);
 
     _item = [[NSTabViewItem alloc] initWithIdentifier:self];
     [_item setLabel:_title];

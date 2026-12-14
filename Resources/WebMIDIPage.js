@@ -8,7 +8,7 @@
  * not have: navigator.requestMIDIAccess() and the MIDIAccess, MIDIPort,
  * MIDIInput, MIDIOutput, MIDIMessageEvent and MIDIConnectionEvent it hands
  * out. Runs in the page's own world before the page's scripts; Browser does
- * the work, reached through WebMIDIBridge.js (Source/WebMIDI.h). Nothing
+ * the work, reached through PageBridge.js (Source/PageBridge.h). Nothing
  * here is trusted by Browser: access, origin and messages are checked
  * there. */
 (function () {
