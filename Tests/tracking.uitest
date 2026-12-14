@@ -15,7 +15,8 @@ type "https://example.org/?utm_source=news"
 type "&id=1&fbclid=xyz"
 press key "Return"
 wait until textfield "https://example.org/?id=1" timeout 20s
-assert window "Example Domain"
+# The address is shown before the page has its title.
+wait until window "Example Domain" timeout 15s
 
 select menu "Browser/Quit Browser"
 wait until not exists application "Browser" timeout 20s
