@@ -37,7 +37,7 @@ press key "Return"
 wait until text contains "This connection is not private" timeout 30s
 assert text contains "it has expired"
 assert button "Visit Anyway"
-assert button "Show Certificate"
+assert button "Show Certificate…"
 press key "Return"
 wait until not exists text "This connection is not private" timeout 10s
 

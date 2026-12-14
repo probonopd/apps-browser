@@ -72,14 +72,14 @@ static NSString *captureText(WebView *view)
     NSButton *all = SCButton(@"All Websites…", self, @selector(allWebsites:));
     NSButton *clear = SCButton(@"Clear Site Now", self, @selector(clearSite:));
     CGFloat h = METRICS_CONTENT_TOP_MARGIN + NSHeight([summary frame])
-              + (certificate ? METRICS_BUTTON_VERT_INTERSPACE / 2 + METRICS_BUTTON_HEIGHT : 0)
+              + (certificate ? METRICS_SPACE_8 + METRICS_BUTTON_HEIGHT : 0)
               + (capture ? METRICS_BUTTON_VERT_INTERSPACE + NSHeight([capture frame])
-                           + METRICS_BUTTON_VERT_INTERSPACE / 2 + METRICS_BUTTON_HEIGHT : 0)
-              + METRICS_BUTTON_VERT_INTERSPACE + METRICS_TEXT_INPUT_FIELD_HEIGHT
+                           + METRICS_SPACE_8 + METRICS_BUTTON_HEIGHT : 0)
+              + METRICS_BUTTON_VERT_INTERSPACE + METRICS_RADIO_BUTTON_SIZE
               + NSHeight([note frame]) + METRICS_BUTTON_VERT_INTERSPACE
               + ([permissions count] + [serialPorts count]) * (rowH + rowGap) - rowGap
               + METRICS_BUTTON_VERT_INTERSPACE
-              + NSHeight([heading frame]) + 4 + listH
+              + NSHeight([heading frame]) + METRICS_SPACE_8 + listH
               + METRICS_BUTTON_VERT_INTERSPACE + METRICS_BUTTON_HEIGHT + METRICS_CONTENT_BOTTOM_MARGIN;
     NSView *cv;
 
@@ -98,7 +98,7 @@ static NSString *captureText(WebView *view)
     [summary setFrameOrigin:NSMakePoint(m, y)];
     [cv addSubview:summary];
     if (certificate) {
-        y -= METRICS_BUTTON_VERT_INTERSPACE / 2 + METRICS_BUTTON_HEIGHT;
+        y -= METRICS_SPACE_8 + METRICS_BUTTON_HEIGHT;
         [certificate setFrameOrigin:NSMakePoint(m, y)];
         [cv addSubview:certificate];
     }
@@ -106,22 +106,20 @@ static NSString *captureText(WebView *view)
         y -= METRICS_BUTTON_VERT_INTERSPACE + NSHeight([capture frame]);
         [capture setFrameOrigin:NSMakePoint(m, y)];
         [cv addSubview:capture];
-        y -= METRICS_BUTTON_VERT_INTERSPACE / 2 + METRICS_BUTTON_HEIGHT;
+        y -= METRICS_SPACE_8 + METRICS_BUTTON_HEIGHT;
         [stop setFrameOrigin:NSMakePoint(m, y)];
         [cv addSubview:stop];
     }
 
-    y -= METRICS_BUTTON_VERT_INTERSPACE + METRICS_TEXT_INPUT_FIELD_HEIGHT;
-    _forget = [[NSButton alloc] initWithFrame:NSMakeRect(m, y, inner, METRICS_TEXT_INPUT_FIELD_HEIGHT)];
-    [_forget setButtonType:NSSwitchButton];
-    [_forget setTitle:@"Forget this site when I leave"];
+    y -= METRICS_BUTTON_VERT_INTERSPACE + METRICS_RADIO_BUTTON_SIZE;
+    _forget = [SCCheckbox(@"Forget this site when I leave", self, @selector(forgetChanged:), inner)
+                  retain];
+    [_forget setFrameOrigin:NSMakePoint(m, y)];
     [_forget setState:SDForgetsSite(site) ? NSOnState : NSOffState];
-    [_forget setTarget:self];
-    [_forget setAction:@selector(forgetChanged:)];
     [cv addSubview:_forget];
     y -= NSHeight([note frame]);
     [note setFrameOrigin:NSMakePoint(m + 20, y)];
-    [note setTextColor:[NSColor darkGrayColor]];
+    [note setTextColor:[NSColor disabledControlTextColor]];
     [cv addSubview:note];
 
     y -= METRICS_BUTTON_VERT_INTERSPACE - rowGap;
@@ -169,7 +167,7 @@ static NSString *captureText(WebView *view)
     y -= METRICS_BUTTON_VERT_INTERSPACE + NSHeight([heading frame]);
     [heading setFrameOrigin:NSMakePoint(m, y)];
     [cv addSubview:heading];
-    y -= 4 + listH;
+    y -= METRICS_SPACE_8 + listH;
     _cookies = [[SDCookieList alloc] initWithFrame:NSMakeRect(m, y, inner, listH)];
     [cv addSubview:[_cookies view]];
     [_cookies showSite:site];
@@ -227,6 +225,12 @@ static NSString *captureText(WebView *view)
 {
     (void)sender;
     [NSApp endSheet:self];
+}
+
+/* Escape, as in an alert: the sheet only shows and keeps settings. */
+- (void)cancelOperation:(id)sender
+{
+    [self done:sender];
 }
 
 - (void)showCertificate:(id)sender

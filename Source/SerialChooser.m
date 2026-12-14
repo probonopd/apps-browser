@@ -156,7 +156,7 @@
     if (empty) {
         [empty setFrameOrigin:NSMakePoint(m + METRICS_SPACE_8,
                                           y + listH - METRICS_SPACE_8 - NSHeight([empty frame]))];
-        [empty setTextColor:[NSColor darkGrayColor]];
+        [empty setTextColor:[NSColor disabledControlTextColor]];
         [[self contentView] addSubview:empty];
     }
     [table deselectAll:nil];
@@ -231,9 +231,15 @@
     NSTextField *detail = SCLabel([NSString stringWithFormat:
         @"Your account may not use “%@”. Allow Browser to give you access to it? "
         @"You will be asked for your password.", name], inner, METRICS_FONT_SYSTEM_REGULAR_13);
+    /* The check box says what it does in a few words; what it changes on
+       the system goes under it, where it can wrap. */
+    NSTextField *groupNote = SCLabel([NSString stringWithFormat:
+        @"Adds your account to the “%@” group, so serial ports open without asking "
+        @"from your next login on.", group], inner - 20, METRICS_FONT_SYSTEM_REGULAR_11);
     CGFloat h = METRICS_CONTENT_TOP_MARGIN + NSHeight([question frame]) + METRICS_SPACE_8
               + NSHeight([detail frame]) + METRICS_BUTTON_VERT_INTERSPACE
-              + METRICS_TEXT_INPUT_FIELD_HEIGHT + METRICS_BUTTON_VERT_INTERSPACE
+              + METRICS_RADIO_BUTTON_SIZE + NSHeight([groupNote frame])
+              + METRICS_BUTTON_VERT_INTERSPACE
               + METRICS_BUTTON_HEIGHT + METRICS_CONTENT_BOTTOM_MARGIN;
     CGFloat y;
 
@@ -247,16 +253,17 @@
     y -= METRICS_SPACE_8 + NSHeight([detail frame]);
     [detail setFrameOrigin:NSMakePoint(m, y)];
     [[self contentView] addSubview:detail];
-    y -= METRICS_BUTTON_VERT_INTERSPACE + METRICS_TEXT_INPUT_FIELD_HEIGHT;
-    addToGroup = [[NSButton alloc] initWithFrame:NSMakeRect(m, y, inner,
-                                                            METRICS_TEXT_INPUT_FIELD_HEIGHT)];
-    [addToGroup setButtonType:NSSwitchButton];
-    [addToGroup setTitle:[NSString stringWithFormat:
-        @"Also allow this for future logins (adds you to the “%@” group)", group]];
+    y -= METRICS_BUTTON_VERT_INTERSPACE + METRICS_RADIO_BUTTON_SIZE;
+    addToGroup = [SCCheckbox(@"Also allow this from now on", nil, NULL, inner) retain];
+    [addToGroup setFrameOrigin:NSMakePoint(m, y)];
     /* Changing the account is more than the page asked for: only when the
        user says so. */
     [addToGroup setState:NSOffState];
     [[self contentView] addSubview:addToGroup];
+    y -= NSHeight([groupNote frame]);
+    [groupNote setFrameOrigin:NSMakePoint(m + 20, y)];
+    [groupNote setTextColor:[NSColor disabledControlTextColor]];
+    [[self contentView] addSubview:groupNote];
     return self;
 }
 

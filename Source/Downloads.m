@@ -3,6 +3,7 @@
  * SPDX-License-Identifier: MIT
  */
 
+#import "AppearanceMetrics.h"
 #import "Downloads.h"
 #import "BrowserWindowController.h"
 #import "BrowserTab.h"
@@ -150,6 +151,8 @@ static NSString *freePath(NSString *folder, NSString *n)
 /* ---- one row of the Downloads window ---- */
 
 #define ROW_HEIGHT 56.0
+#define DL_SIDE 12.0           /* a list's inset, not a dialog's margin */
+#define DL_BUTTON_WIDTH 74.0   /* two of them fit beside the name */
 
 @interface DownloadRow : NSView
 {
@@ -203,8 +206,8 @@ static NSTextField *rowLabel(NSRect f, NSFont *font)
     _item = [item retain];
     [self setAutoresizingMask:NSViewWidthSizable];
 
-    CGFloat textW = w - 12 - 160;
-    _name = rowLabel(NSMakeRect(12, 30, textW, 18), [NSFont boldSystemFontOfSize:12.0]);
+    CGFloat textW = w - 12 - (DL_SIDE + 2 * DL_BUTTON_WIDTH + METRICS_BUTTON_HORIZ_INTERSPACE + 8);
+    _name = rowLabel(NSMakeRect(12, 30, textW, 18), METRICS_FONT_SYSTEM_BOLD_13);
     _detail = rowLabel(NSMakeRect(12, 8, textW, 16), [NSFont systemFontOfSize:11.0]);
     [_detail setTextColor:[NSColor disabledControlTextColor]];
     [self addSubview:_name];
@@ -229,7 +232,11 @@ static NSTextField *rowLabel(NSRect f, NSFont *font)
 {
     [b setTitle:t];
     [b setToolTip:tip];
-    [b setFrame:NSMakeRect(NSWidth([self bounds]) - right - 74, 16, 74, 24)];
+    /* Compact buttons in a compact list, at the metrics' button height and
+       spacing; centered on the row. */
+    [b setFrame:NSMakeRect(NSWidth([self bounds]) - right - DL_BUTTON_WIDTH,
+                           floor((ROW_HEIGHT - METRICS_BUTTON_HEIGHT) / 2),
+                           DL_BUTTON_WIDTH, METRICS_BUTTON_HEIGHT)];
     [b setHidden:NO];
 }
 
@@ -245,12 +252,13 @@ static NSTextField *rowLabel(NSRect f, NSFont *font)
     [_b1 setHidden:YES];
     [_b2 setHidden:YES];
     if (i->state == DLRunning) {
-        [self _place:_b1 title:@"Stop" tip:@"Stop this download" right:8];
+        [self _place:_b1 title:@"Stop" tip:@"Stop this download" right:DL_SIDE];
     } else if (i->state == DLDone) {
-        [self _place:_b1 title:@"Show" tip:@"Show the file in Workspace" right:8];
-        [self _place:_b2 title:@"Open" tip:@"Open the file" right:86];
+        [self _place:_b1 title:@"Show" tip:@"Show the file in Workspace" right:DL_SIDE];
+        [self _place:_b2 title:@"Open" tip:@"Open the file"
+               right:DL_SIDE + DL_BUTTON_WIDTH + METRICS_BUTTON_HORIZ_INTERSPACE];
     } else {
-        [self _place:_b1 title:@"Retry" tip:@"Download it again" right:8];
+        [self _place:_b1 title:@"Retry" tip:@"Download it again" right:DL_SIDE];
     }
 }
 
@@ -737,11 +745,15 @@ static DownloadManager *sManager;
         [cv addSubview:sv];
         [sv release];
 
-        _countField = [rowLabel(NSMakeRect(12, 9, 200, 18), [NSFont systemFontOfSize:11.0]) retain];
+        _countField = [rowLabel(NSMakeRect(DL_SIDE, floor((footer - 18) / 2), 200, 18),
+                                [NSFont systemFontOfSize:11.0]) retain];
         [_countField setAutoresizingMask:NSViewMaxXMargin];
         [cv addSubview:_countField];
 
-        _clearButton = [[NSButton alloc] initWithFrame:NSMakeRect(NSWidth(b) - 86, 6, 74, 24)];
+        _clearButton = [[NSButton alloc] initWithFrame:
+            NSMakeRect(NSWidth(b) - DL_SIDE - DL_BUTTON_WIDTH,
+                       floor((footer - METRICS_BUTTON_HEIGHT) / 2), DL_BUTTON_WIDTH,
+                       METRICS_BUTTON_HEIGHT)];
         [_clearButton setTitle:@"Clear"];
         [_clearButton setBezelStyle:NSRoundedBezelStyle];
         [_clearButton setTarget:self];

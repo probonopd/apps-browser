@@ -7,6 +7,7 @@
 #import "ConnectionSecurity.h"
 #import "Glyphs.h"
 #import "AppearanceMetrics.h"
+#import "SheetControls.h"
 
 typedef enum {
     CSNone,        /* not from the network: nothing to say */
@@ -181,12 +182,13 @@ static NSString *describe(WebCertificate *c)
 {
     CGFloat w = 520.0, h = 440.0, m = METRICS_CONTENT_SIDE_MARGIN, inner = w - 2 * m;
     NSMutableArray *chain = [NSMutableArray array];
-    NSTextField *text = [[[NSTextField alloc] init] autorelease];
+    NSTextField *text = SCLabel(summary, w - 2 * METRICS_CONTENT_SIDE_MARGIN,
+                                METRICS_FONT_SYSTEM_REGULAR_13);
     NSPopUpButton *pick;
     NSScrollView *scroll;
     NSButton *done;
     WebCertificate *c;
-    CGFloat textH, y;
+    CGFloat y;
 
     (void)view;
     self = [super initWithContentRect:NSMakeRect(0, 0, w, h)
@@ -202,27 +204,16 @@ static NSString *describe(WebCertificate *c)
     }
     _chain = [chain retain];
 
-    done = [[[NSButton alloc] initWithFrame:NSMakeRect(w - m - METRICS_BUTTON_MIN_WIDTH,
-        METRICS_CONTENT_BOTTOM_MARGIN, METRICS_BUTTON_MIN_WIDTH, METRICS_BUTTON_HEIGHT)] autorelease];
-    [done setTitle:@"Done"];
+    done = SCButton(@"Done", self, @selector(done:));
+    [done setFrameOrigin:NSMakePoint(w - m - NSWidth([done frame]), METRICS_CONTENT_BOTTOM_MARGIN)];
     [done setKeyEquivalent:@"\r"];
-    [done setTarget:self];
-    [done setAction:@selector(done:)];
     [[self contentView] addSubview:done];
 
-    [text setStringValue:summary];
-    [text setEditable:NO];
-    [text setSelectable:NO];
-    [text setBezeled:NO];
-    [text setBordered:NO];
-    [text setDrawsBackground:NO];
-    [[text cell] setWraps:YES];
-    textH = [[text cell] cellSizeForBounds:NSMakeRect(0, 0, inner, 10000)].height;
-    [text setFrame:NSMakeRect(m, h - METRICS_CONTENT_TOP_MARGIN - textH, inner, textH)];
+    [text setFrameOrigin:NSMakePoint(m, h - METRICS_CONTENT_TOP_MARGIN - NSHeight([text frame]))];
     [[self contentView] addSubview:text];
 
-    y = NSMinY([text frame]) - METRICS_BUTTON_VERT_INTERSPACE - METRICS_BUTTON_HEIGHT;
-    pick = [[[NSPopUpButton alloc] initWithFrame:NSMakeRect(m, y, inner, METRICS_BUTTON_HEIGHT)
+    y = NSMinY([text frame]) - METRICS_SPACE_8 - METRICS_TEXT_INPUT_FIELD_HEIGHT;
+    pick = [[[NSPopUpButton alloc] initWithFrame:NSMakeRect(m, y, inner, METRICS_TEXT_INPUT_FIELD_HEIGHT)
                                        pullsDown:NO] autorelease];
     for (c in chain) {
         NSString *name = [c subjectAttribute:@"CN"] ?: [c subjectAttribute:@"O"] ?: [c subjectName];
@@ -272,6 +263,12 @@ static NSString *describe(WebCertificate *c)
 {
     (void)sender;
     [NSApp endSheet:self];
+}
+
+/* Escape, as in an alert: the sheet only shows. */
+- (void)cancelOperation:(id)sender
+{
+    [self done:sender];
 }
 
 @end
@@ -350,7 +347,7 @@ void CSShowCertificate(WebView *view, NSWindow *window)
         @"read or change what you send to it, such as passwords or card numbers.",
         [self host], reasonsFor(errors)]];
     [alert addButtonWithTitle:@"Go Back"];
-    [alert addButtonWithTitle:@"Show Certificate"];
+    [alert addButtonWithTitle:@"Show Certificate…"];
     [alert addButtonWithTitle:@"Visit Anyway"];
     [self retain];
     [alert beginSheetModalForWindow:window modalDelegate:self

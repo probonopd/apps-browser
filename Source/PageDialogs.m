@@ -9,6 +9,7 @@
  * asks, so a page cannot pass its words off as Browser's own. */
 #import "BrowserTab.h"
 #import "AppearanceMetrics.h"
+#import "SheetControls.h"
 
 @interface BrowserTab (PageDialogs)
 @end
@@ -30,23 +31,6 @@ static NSString *askerOf(WebView *view)
     BOOL isSheet;
 }
 @end
-
-static NSTextField *labelWithText(NSString *text, NSFont *font, CGFloat width)
-{
-    NSTextField *l = [[[NSTextField alloc] init] autorelease];
-
-    [l setStringValue:text];
-    [l setFont:font];
-    [l setEditable:NO];
-    [l setSelectable:NO];
-    [l setBezeled:NO];
-    [l setBordered:NO];
-    [l setDrawsBackground:NO];
-    [[l cell] setWraps:YES];
-    [l setFrameSize:NSMakeSize(width, [[l cell] cellSizeForBounds:
-        NSMakeRect(0, 0, width, 10000)].height)];
-    return l;
-}
 
 /* Sheets here are window-modal and return at once, as in Cocoa, but a page
  * waits for its answer: so the run loop runs until the sheet has ended.
@@ -136,18 +120,18 @@ static void runSheetAndWait(NSWindow *sheet, NSWindow *window)
         [inputs insertObject:input atIndex:0];
         [views addObject:input];
         if ([f objectForKey:@"label"]) {
-            [views addObject:labelWithText([f objectForKey:@"label"],
-                                           [NSFont systemFontOfSize:0], inner)];
+            [views addObject:SCLabel([f objectForKey:@"label"], inner, METRICS_FONT_SYSTEM_REGULAR_13)];
         }
     }
-    [views addObject:labelWithText(message, [NSFont systemFontOfSize:0], inner)];
-    [views addObject:labelWithText(title, [NSFont boldSystemFontOfSize:0], inner)];
+    [views addObject:SCLabel(message, inner, METRICS_FONT_SYSTEM_REGULAR_13)];
+    [views addObject:SCLabel(title, inner, METRICS_FONT_SYSTEM_BOLD_13)];
 
-    h = METRICS_CONTENT_BOTTOM_MARGIN + METRICS_BUTTON_HEIGHT + METRICS_CONTENT_TOP_MARGIN;
+    /* Buttons, a button gap, then the rows METRICS_SPACE_8 apart. */
+    h = METRICS_CONTENT_BOTTOM_MARGIN + METRICS_BUTTON_HEIGHT + METRICS_BUTTON_VERT_INTERSPACE
+        + METRICS_CONTENT_TOP_MARGIN - METRICS_SPACE_8;
     for (NSView *v in views) {
-        h += NSHeight([v frame]) + METRICS_BUTTON_VERT_INTERSPACE / 2;
+        h += NSHeight([v frame]) + METRICS_SPACE_8;
     }
-    h += METRICS_BUTTON_VERT_INTERSPACE / 2;
     panel = [[AskPanel alloc] initWithContentRect:NSMakeRect(0, 0, w, h)
                                         styleMask:NSTitledWindowMask
                                           backing:NSBackingStoreBuffered
@@ -155,27 +139,21 @@ static void runSheetAndWait(NSWindow *sheet, NSWindow *window)
     [panel setTitle:@""];
 
     y = METRICS_CONTENT_BOTTOM_MARGIN;
-    okButton = [[[NSButton alloc] initWithFrame:NSMakeRect(
-        w - METRICS_CONTENT_SIDE_MARGIN - METRICS_BUTTON_MIN_WIDTH, y,
-        METRICS_BUTTON_MIN_WIDTH, METRICS_BUTTON_HEIGHT)] autorelease];
-    [okButton setTitle:okTitle];
+    okButton = SCButton(okTitle, panel, @selector(answer:));
+    [okButton setFrameOrigin:NSMakePoint(w - METRICS_CONTENT_SIDE_MARGIN - NSWidth([okButton frame]), y)];
     [okButton setTag:1];
     [okButton setKeyEquivalent:@"\r"];
-    cancelButton = [[[NSButton alloc] initWithFrame:NSMakeRect(
-        NSMinX([okButton frame]) - METRICS_BUTTON_HORIZ_INTERSPACE - METRICS_BUTTON_MIN_WIDTH, y,
-        METRICS_BUTTON_MIN_WIDTH, METRICS_BUTTON_HEIGHT)] autorelease];
-    [cancelButton setTitle:@"Cancel"];
+    cancelButton = SCButton(@"Cancel", panel, @selector(answer:));
+    [cancelButton setFrameOrigin:NSMakePoint(NSMinX([okButton frame]) - METRICS_BUTTON_HORIZ_INTERSPACE
+                                             - NSWidth([cancelButton frame]), y)];
     [cancelButton setKeyEquivalent:@"\e"];
-    for (NSButton *b in [NSArray arrayWithObjects:okButton, cancelButton, nil]) {
-        [b setTarget:panel];
-        [b setAction:@selector(answer:)];
-        [[panel contentView] addSubview:b];
-    }
+    [[panel contentView] addSubview:okButton];
+    [[panel contentView] addSubview:cancelButton];
     y += METRICS_BUTTON_HEIGHT + METRICS_BUTTON_VERT_INTERSPACE;
     for (NSView *v in views) {
         [v setFrameOrigin:NSMakePoint(METRICS_CONTENT_SIDE_MARGIN, y)];
         [[panel contentView] addSubview:v];
-        y += NSHeight([v frame]) + METRICS_BUTTON_VERT_INTERSPACE / 2;
+        y += NSHeight([v frame]) + METRICS_SPACE_8;
     }
 
     /* Tab goes from field to field, round. */
@@ -272,9 +250,10 @@ static NSInteger runAlertSheet(NSAlert *alert, NSWindow *window)
     (void)frame;
     [alert setMessageText:@"Leave this page?"];
     [alert setInformativeText:@"Changes you made on it may not be saved."];
-    [alert addButtonWithTitle:@"Leave Page"];
+    /* Staying is the default: Return must not lose what the user typed. */
     [alert addButtonWithTitle:@"Stay on Page"];
-    return runAlertSheet(alert, [sender window]) == NSAlertFirstButtonReturn;
+    [alert addButtonWithTitle:@"Leave Page"];
+    return runAlertSheet(alert, [sender window]) == NSAlertSecondButtonReturn;
 }
 
 /* The site's realm is its own words, so it is quoted as the site's. The
@@ -288,8 +267,8 @@ static NSInteger runAlertSheet(NSAlert *alert, NSWindow *window)
 {
     NSString *where = port && port != 80 && port != 443
         ? [NSString stringWithFormat:@"%@:%ld", host, (long)port] : host;
-    NSString *title = isProxy ? [NSString stringWithFormat:@"Log in to the proxy %@", where]
-                              : [NSString stringWithFormat:@"Log in to %@", where];
+    NSString *title = isProxy ? [NSString stringWithFormat:@"Log In to the Proxy %@", where]
+                              : [NSString stringWithFormat:@"Log In to %@", where];
     NSString *message = previousFailureCount
         ? @"The user name or password was not accepted. Try again."
         : [realm length] ? [NSString stringWithFormat:@"The site says: \u201c%@\u201d", realm]

@@ -13,6 +13,7 @@
 #import "BrowserFeatures.h"
 #import "BrowserTab.h"
 #import "AppearanceMetrics.h"
+#import "SheetControls.h"
 #import <WebKit/WebKit.h>
 
 static const CGFloat kWidth = 480.0;
@@ -62,15 +63,25 @@ static const CGFloat kRowGap = 8.0;
     return NSMakeRect(x, _y - h, w, h);
 }
 
+/* A check box on a METRICS_RADIO_BUTTON_LINE_SPACING row: centered in it,
+   so its title lines up with a label of the row's first line. */
 - (NSButton *)_checkbox:(NSString *)title action:(SEL)action
 {
-    NSButton *b = [[NSButton alloc] initWithFrame:
-        [self _controlFrameWithHeight:METRICS_TEXT_INPUT_FIELD_HEIGHT width:0]];
+    NSRect f = [self _controlFrameWithHeight:METRICS_RADIO_BUTTON_LINE_SPACING width:0];
+    NSButton *b = [SCCheckbox(title, self, action, NSWidth(f)) retain];
 
-    [b setButtonType:NSSwitchButton];
-    [b setTitle:title];
-    [b setTarget:self];
-    [b setAction:action];
+    [b setFrameOrigin:NSMakePoint(NSMinX(f), NSMinY(f)
+        + (METRICS_RADIO_BUTTON_LINE_SPACING - METRICS_RADIO_BUTTON_SIZE) / 2)];
+    [[_panel contentView] addSubview:b];
+    return b;
+}
+
+- (NSButton *)_button:(NSString *)title action:(SEL)action
+{
+    NSRect f = [self _controlFrameWithHeight:METRICS_BUTTON_HEIGHT width:0];
+    NSButton *b = SCButton(title, self, action);
+
+    [b setFrameOrigin:f.origin];
     [[_panel contentView] addSubview:b];
     return b;
 }
@@ -78,7 +89,6 @@ static const CGFloat kRowGap = 8.0;
 - (id)init
 {
     NSUserDefaults *ud = [NSUserDefaults standardUserDefaults];
-    NSButton *current, *websites;
     CGFloat height = 370.0;
 
     if (!(self = [super init])) {
@@ -106,14 +116,7 @@ static const CGFloat kRowGap = 8.0;
     [[_panel contentView] addSubview:_homepage];
     _y -= METRICS_TEXT_INPUT_FIELD_HEIGHT + kRowGap;
 
-    current = [[[NSButton alloc] initWithFrame:
-        [self _controlFrameWithHeight:METRICS_BUTTON_HEIGHT width:160]] autorelease];
-    [current setTitle:@"Set to Current Page"];
-    [current setBezelStyle:NSRoundedBezelStyle];
-    [current setTarget:self];
-    [current setAction:@selector(useCurrentPage:)];
-    [current sizeToFit];
-    [[_panel contentView] addSubview:current];
+    [self _button:@"Set to Current Page" action:@selector(useCurrentPage:)];
     _y -= METRICS_BUTTON_HEIGHT + 2 * kRowGap;
 
     [self _label:@"Search engine:"];
@@ -129,23 +132,16 @@ static const CGFloat kRowGap = 8.0;
     [self _label:@"At launch:"];
     _restore = [self _checkbox:@"Reopen windows and tabs from last time"
                         action:@selector(restoreChanged:)];
-    _y -= METRICS_TEXT_INPUT_FIELD_HEIGHT + 2 * kRowGap;
+    _y -= METRICS_RADIO_BUTTON_LINE_SPACING + 2 * kRowGap;
 
     [self _label:@"Privacy:"];
     _tracking = [self _checkbox:@"Prevent cross-site tracking" action:@selector(trackingChanged:)];
-    _y -= METRICS_TEXT_INPUT_FIELD_HEIGHT;
+    _y -= METRICS_RADIO_BUTTON_LINE_SPACING;
     _codes = [self _checkbox:@"Remove tracking codes from addresses" action:@selector(codesChanged:)];
-    _y -= METRICS_TEXT_INPUT_FIELD_HEIGHT;
+    _y -= METRICS_RADIO_BUTTON_LINE_SPACING;
     _autoplay = [self _checkbox:@"Keep videos quiet until I play them" action:@selector(autoplayChanged:)];
-    _y -= METRICS_TEXT_INPUT_FIELD_HEIGHT + kRowGap;
-    websites = [[[NSButton alloc] initWithFrame:
-        [self _controlFrameWithHeight:METRICS_BUTTON_HEIGHT width:160]] autorelease];
-    [websites setTitle:@"Manage Websites\u2026"];
-    [websites setBezelStyle:NSRoundedBezelStyle];
-    [websites setTarget:self];
-    [websites setAction:@selector(manageWebsites:)];
-    [websites sizeToFit];
-    [[_panel contentView] addSubview:websites];
+    _y -= METRICS_RADIO_BUTTON_LINE_SPACING + kRowGap;
+    [self _button:@"Manage Websites\u2026" action:@selector(manageWebsites:)];
     _y -= METRICS_BUTTON_HEIGHT;
 
     /* The rows decide the height: shrink the panel to them, keeping the

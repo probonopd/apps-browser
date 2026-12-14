@@ -3,6 +3,8 @@
  * SPDX-License-Identifier: MIT
  */
 
+#import "SheetControls.h"
+#import "AppearanceMetrics.h"
 #import <AppKit/AppKit.h>
 #import <sqlite3.h>
 #import "History.h"
@@ -306,56 +308,45 @@ static NSString *columnText(sqlite3_stmt *st, int i)
 /* ---- Clear History… ---- */
 
 #define CHWidth 400.0
-#define CHMargin 24.0
-#define CHBottom 20.0
-#define CHButtonW 110.0
-#define CHButtonH 20.0
-#define CHGap 12.0
 
 void BHRunClearHistoryPanel(NSWindow *parent)
 {
-    CGFloat h = CHMargin + 22 + 8 + 26 + 8 + 32 + 20 + CHButtonH + CHBottom;
+    CGFloat m = METRICS_CONTENT_SIDE_MARGIN, inner = CHWidth - 2 * m;
+    NSTextField *label = SCLabel(@"Clear the pages you visited in:", inner,
+                                 METRICS_FONT_SYSTEM_REGULAR_13);
+    NSTextField *note = SCLabel(@"Recently Closed is cleared too. Bookmarks are kept.", inner,
+                                METRICS_FONT_SYSTEM_REGULAR_11);
+    NSButton *clear = SCButton(@"Clear History", NSApp, @selector(stopModal));
+    NSButton *cancel = SCButton(@"Cancel", NSApp, @selector(abortModal));
+    CGFloat h = METRICS_CONTENT_TOP_MARGIN + NSHeight([label frame]) + METRICS_SPACE_8
+              + METRICS_TEXT_INPUT_FIELD_HEIGHT + METRICS_SPACE_8 + NSHeight([note frame])
+              + METRICS_BUTTON_VERT_INTERSPACE + METRICS_BUTTON_HEIGHT + METRICS_CONTENT_BOTTOM_MARGIN;
     NSPanel *panel = [[NSPanel alloc] initWithContentRect:NSMakeRect(0, 0, CHWidth, h)
                                                 styleMask:NSTitledWindowMask
                                                   backing:NSBackingStoreBuffered
                                                     defer:NO];
     NSView *cv = [panel contentView];
-    CGFloat y = h - CHMargin - 22;
-    NSTextField *label = [[[NSTextField alloc] initWithFrame:
-        NSMakeRect(CHMargin, y, CHWidth - 2 * CHMargin, 22)] autorelease];
+    CGFloat y = h - METRICS_CONTENT_TOP_MARGIN - NSHeight([label frame]);
     NSPopUpButton *range;
-    NSTextField *note;
-    NSButton *clear, *cancel;
     NSInteger answer;
 
-    y -= 8 + 26;
+    [label setFrameOrigin:NSMakePoint(m, y)];
+    y -= METRICS_SPACE_8 + METRICS_TEXT_INPUT_FIELD_HEIGHT;
     range = [[[NSPopUpButton alloc] initWithFrame:
-        NSMakeRect(CHMargin, y, 220, 26) pullsDown:NO] autorelease];
-    y -= 8 + 32;
-    note = [[[NSTextField alloc] initWithFrame:
-        NSMakeRect(CHMargin, y, CHWidth - 2 * CHMargin, 32)] autorelease];
-    clear = [[[NSButton alloc] initWithFrame:
-        NSMakeRect(CHWidth - CHMargin - CHButtonW, CHBottom, CHButtonW, CHButtonH)] autorelease];
-    cancel = [[[NSButton alloc] initWithFrame:
-        NSMakeRect(CHWidth - CHMargin - 2 * CHButtonW - CHGap, CHBottom, CHButtonW, CHButtonH)] autorelease];
+        NSMakeRect(m, y, 220, METRICS_TEXT_INPUT_FIELD_HEIGHT) pullsDown:NO] autorelease];
+    y -= METRICS_SPACE_8 + NSHeight([note frame]);
+    [note setFrameOrigin:NSMakePoint(m, y)];
+    [clear setFrameOrigin:NSMakePoint(CHWidth - m - NSWidth([clear frame]),
+                                      METRICS_CONTENT_BOTTOM_MARGIN)];
+    [cancel setFrameOrigin:NSMakePoint(NSMinX([clear frame]) - METRICS_BUTTON_HORIZ_INTERSPACE
+                                       - NSWidth([cancel frame]), METRICS_CONTENT_BOTTOM_MARGIN)];
 
     [panel setTitle:@"Clear History"];
-    for (NSTextField *t in [NSArray arrayWithObjects:label, note, nil]) {
-        [t setEditable:NO]; [t setBordered:NO]; [t setBezeled:NO];
-        [t setDrawsBackground:NO]; [t setSelectable:NO];
-    }
-    [label setStringValue:@"Clear the pages you visited in:"];
     [range addItemsWithTitles:[NSArray arrayWithObjects:@"the last hour", @"today",
                                   @"today and yesterday", @"all history", nil]];
     [range selectItemAtIndex:1];
-    [note setStringValue:@"Recently Closed is cleared too. Bookmarks are kept."];
-    [note setFont:[NSFont systemFontOfSize:11.0]];
-    [clear setTitle:@"Clear History"];
     [clear setKeyEquivalent:@"\r"];
-    [clear setTarget:NSApp]; [clear setAction:@selector(stopModal)];
-    [cancel setTitle:@"Cancel"];
     [cancel setKeyEquivalent:@"\033"];
-    [cancel setTarget:NSApp]; [cancel setAction:@selector(abortModal)];
     [cv addSubview:label]; [cv addSubview:range]; [cv addSubview:note];
     [cv addSubview:clear]; [cv addSubview:cancel];
     if (parent) {

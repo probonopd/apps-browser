@@ -91,7 +91,8 @@ static NSString *sizeText(unsigned long long bytes)
                                             backing:NSBackingStoreBuffered defer:YES];
     [_window setTitle:@"Websites"];
     [_window setReleasedWhenClosed:NO];
-    [_window setMinSize:NSMakeSize(420, 400)];
+    /* Narrower, the introduction no longer fits beside the search field. */
+    [_window setMinSize:NSMakeSize(560, 400)];
 
     remove = [self _button:@"Remove Data" action:@selector(removeSelected:) x:m];
     [self _button:@"Remove All Data…" action:@selector(removeAll:)
@@ -254,7 +255,7 @@ static NSString *sizeText(unsigned long long bytes)
     [alert setInformativeText:@"You will be signed out of every site, kept cookies included. "
                               @"Bookmarks, history and downloads stay."];
     [alert addButtonWithTitle:@"Cancel"];
-    [alert addButtonWithTitle:@"Remove All"];
+    [alert addButtonWithTitle:@"Remove All Data"];
     [alert beginSheetModalForWindow:_window modalDelegate:self
                      didEndSelector:@selector(removeAllDidEnd:returnCode:contextInfo:)
                         contextInfo:NULL];

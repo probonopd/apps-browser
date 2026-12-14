@@ -49,9 +49,22 @@ NSButton *SCButton(NSString *title, id target, SEL action)
     [b setBezelStyle:NSRoundedBezelStyle];
     [b setTarget:target];
     [b setAction:action];
+    /* sizeToFit gives the title's width, and a height of the theme's own
+       that is not the metrics' button height. */
     [b sizeToFit];
-    if (NSWidth([b frame]) < METRICS_BUTTON_MIN_WIDTH) {
-        [b setFrameSize:NSMakeSize(METRICS_BUTTON_MIN_WIDTH, NSHeight([b frame]))];
-    }
+    [b setFrameSize:NSMakeSize(MAX(ceil(NSWidth([b frame])), METRICS_BUTTON_MIN_WIDTH),
+                               METRICS_BUTTON_HEIGHT)];
+    return b;
+}
+
+NSButton *SCCheckbox(NSString *title, id target, SEL action, CGFloat width)
+{
+    NSButton *b = [[[NSButton alloc] initWithFrame:
+        NSMakeRect(0, 0, width, METRICS_RADIO_BUTTON_SIZE)] autorelease];
+
+    [b setButtonType:NSSwitchButton];
+    [b setTitle:title];
+    [b setTarget:target];
+    [b setAction:action];
     return b;
 }

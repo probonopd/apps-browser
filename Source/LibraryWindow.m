@@ -14,6 +14,8 @@
 #import <AppKit/AppKit.h>
 #import "BookmarksHistory.h"
 #import "SiteIcons.h"
+#import "SheetControls.h"
+#import "AppearanceMetrics.h"
 #import "Bookmarks.h"
 #import "History.h"
 #import "BrowserWindowController.h"
@@ -22,9 +24,8 @@
 #define LWHeight 560.0
 #define LWSidebar 200.0
 #define LWStrip 44.0
-#define LWButtonW 64.0
-#define LWButtonH 24.0
 #define LWHistoryLimit 5000
+#define LWMoveFixedItems 4   /* Move ▾: title, Up, Down, separator */
 
 @interface NSObject (BHLibraryKeys)
 - (void)deleteSelected:(id)sender;
@@ -89,20 +90,26 @@ void BHShowLibrary(BOOL history)
 
 - (NSButton *)_button:(NSString *)title action:(SEL)a
 {
-    NSButton *b = [[[NSButton alloc] initWithFrame:NSMakeRect(0, 0, LWButtonW, LWButtonH)] autorelease];
-    [b setTitle:title];
-    [b setFrameSize:NSMakeSize(MAX(LWButtonW, [[b font] widthOfString:title] + 20), LWButtonH)];
-    [b setBezelStyle:NSRoundedBezelStyle];
-    [b setTarget:self];
-    [b setAction:a];
+    NSButton *b = SCButton(title, self, a);
     [b setAutoresizingMask:NSViewMinXMargin | NSViewMinYMargin];
     return b;
 }
 
 - (NSPopUpButton *)_moveToButton
 {
-    _moveTo = [[[NSPopUpButton alloc] initWithFrame:NSMakeRect(0, 0, 96, LWButtonH) pullsDown:YES] autorelease];
-    [_moveTo addItemWithTitle:@"Move To"];
+    /* Up, down and into a folder in one pull-down: as separate buttons they
+       did not fit beside the search field. */
+    _moveTo = [[[NSPopUpButton alloc] initWithFrame:
+        NSMakeRect(0, 0, METRICS_BUTTON_MIN_WIDTH, METRICS_TEXT_INPUT_FIELD_HEIGHT)
+                                          pullsDown:YES] autorelease];
+    [_moveTo addItemWithTitle:@"Move"];
+    [_moveTo addItemWithTitle:@"Up"];
+    [[_moveTo lastItem] setTarget:self];
+    [[_moveTo lastItem] setAction:@selector(moveUp:)];
+    [_moveTo addItemWithTitle:@"Down"];
+    [[_moveTo lastItem] setTarget:self];
+    [[_moveTo lastItem] setAction:@selector(moveDown:)];
+    [[_moveTo menu] addItem:[NSMenuItem separatorItem]];
     [_moveTo setAutoresizingMask:NSViewMinXMargin | NSViewMinYMargin];
     return _moveTo;
 }
@@ -130,7 +137,7 @@ void BHShowLibrary(BOOL history)
     NSView *cv;
     NSScrollView *s;
     NSTableColumn *col;
-    CGFloat x;
+    CGFloat x, minWidth;
     NSArray *all;
 
     self = [super init];
@@ -144,7 +151,6 @@ void BHShowLibrary(BOOL history)
                                               defer:NO];
     [_window setReleasedWhenClosed:NO];
     [_window setDelegate:(id)self];
-    [_window setMinSize:NSMakeSize(640, 320)];
     [_window setFrameAutosaveName:@"BookmarksAndHistory"];
     cv = [_window contentView];
 
@@ -162,7 +168,8 @@ void BHShowLibrary(BOOL history)
 
     /* Search and buttons. */
     _search = [[NSSearchField alloc] initWithFrame:
-        NSMakeRect(LWSidebar + 8, LWHeight - LWStrip + 10, 150, 24)];
+        NSMakeRect(LWSidebar + 8, LWHeight - LWStrip + (LWStrip - METRICS_TEXT_INPUT_FIELD_HEIGHT) / 2,
+                   METRICS_TOOLBAR_SEARCH_WIDTH, METRICS_TEXT_INPUT_FIELD_HEIGHT)];
     [_search setAutoresizingMask:NSViewMinYMargin];
     [_search setTarget:self];
     [_search setAction:@selector(searchChanged:)];
@@ -176,20 +183,23 @@ void BHShowLibrary(BOOL history)
     _bookmarkButtons = [[NSMutableArray alloc] initWithObjects:
         [self _button:@"New Folder" action:@selector(newFolder:)],
         [self _button:@"Rename" action:@selector(rename:)],
-        [self _button:@"Move Up" action:@selector(moveUp:)],
-        [self _button:@"Move Down" action:@selector(moveDown:)],
         [self _moveToButton],
         [self _button:@"Delete" action:@selector(deleteSelected:)],
         [self _button:@"Import…" action:@selector(importBookmarks:)], nil];
+    /* Right to left from the right edge; the window may not get so narrow
+       that the buttons run into the search field. */
+    minWidth = 0;
     for (all in [NSArray arrayWithObjects:_historyButtons, _bookmarkButtons, nil]) {
         x = LWWidth - 8;
         for (NSButton *b in [all reverseObjectEnumerator]) {
             x -= NSWidth([b frame]);
-            [b setFrameOrigin:NSMakePoint(x, LWHeight - LWStrip + 10)];
-            x -= 6;
+            [b setFrameOrigin:NSMakePoint(x, LWHeight - LWStrip + (LWStrip - NSHeight([b frame])) / 2)];
+            x -= METRICS_BUTTON_HORIZ_INTERSPACE;
             [cv addSubview:b];
         }
+        minWidth = MAX(minWidth, NSMaxX([_search frame]) + (LWWidth - x));
     }
+    [_window setMinSize:NSMakeSize(MAX(minWidth, 640), 320)];
 
     /* The table. */
     _table = [[BHLibraryTable alloc] initWithFrame:NSMakeRect(0, 0, 600, 100)];
@@ -272,14 +282,17 @@ void BHShowLibrary(BOOL history)
     [_collections release];
     _collections = [a copy];
 
-    /* Move To ▾ lists the same folders. */
-    while ([_moveTo numberOfItems] > 1)
-        [_moveTo removeItemAtIndex:1];
+    /* Move ▾ lists the same folders, after its title, Up, Down and the
+       separator. */
+    while ([_moveTo numberOfItems] > LWMoveFixedItems)
+        [_moveTo removeItemAtIndex:LWMoveFixedItems];
     for (i = 1; i < (NSInteger)[_collections count]; i++) {
         NSMenuItem *it;
         [_moveTo addItemWithTitle:[NSString stringWithFormat:@"%ld", (long)i]];
         it = (NSMenuItem *)[_moveTo lastItem];
-        [it setTitle:[self tableView:_sidebar objectValueForTableColumn:nil row:i]];
+        [it setTitle:[@"Into " stringByAppendingString:
+            [[self tableView:_sidebar objectValueForTableColumn:nil row:i]
+                stringByTrimmingCharactersInSet:[NSCharacterSet whitespaceCharacterSet]]]];
         [it setTag:i];
         [it setTarget:self];
         [it setAction:@selector(moveTo:)];
@@ -332,7 +345,7 @@ static NSString *dayLabel(NSTimeInterval t)
     [[_timeColumn headerCell] setStringValue:history ? @"Visited" : @""];
     [[_table headerView] setNeedsDisplay:YES];
     [[_search cell] setPlaceholderString:history ? @"Search history" : @"Search bookmarks"];
-    [_window setTitle:history ? @"History" : [NSString stringWithFormat:@"Bookmarks — %@",
+    [_window setTitle:history ? @"History" : [NSString stringWithFormat:@"Bookmarks - %@",
                                                  [_folder objectForKey:BHTitle]]];
 }
 
@@ -428,11 +441,12 @@ static NSString *dayLabel(NSTimeInterval t)
     } else {
         for (NSDictionary *r in sel)
             if (BHIsFolder(r) && [[r objectForKey:BHChildren] count]) {
+                /* Cancel is the default: Return must not delete bookmarks. */
                 if (NSRunAlertPanel(@"Delete the folder and the bookmarks in it?",
-                                    @"“%@” has %lu items.", @"Delete", @"Cancel", nil,
+                                    @"“%@” has %lu items.", @"Cancel", @"Delete", nil,
                                     [r objectForKey:BHTitle],
                                     (unsigned long)[[r objectForKey:BHChildren] count])
-                    != NSAlertDefaultReturn)
+                    != NSAlertAlternateReturn)
                     return;
                 break;
             }
