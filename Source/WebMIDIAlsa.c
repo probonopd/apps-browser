@@ -48,8 +48,12 @@ struct AlsaInput {
 
 typedef struct AlsaOutput AlsaOutput;
 
+/* Each output has a port of its own, connected to the one it sends to:
+   alsa-seq-server drops events addressed to a port directly, and delivers
+   them only through a connection. */
 struct AlsaOutput {
     int client, port;
+    int ownPort;
     snd_midi_event_t *encoder;
 };
 
@@ -60,7 +64,7 @@ static int alsaInputClient = -1, alsaInputPort;
 static pthread_t alsaInputThread;
 static volatile int alsaInputQuit;
 static snd_seq_t *alsaOutputSeq;
-static int alsaOutputClient = -1, alsaOutputPort, alsaOutputUsers;
+static int alsaOutputClient = -1, alsaOutputUsers;
 
 static void alsaCloseInput(void *opened);
 
@@ -330,7 +334,6 @@ static void alsaCloseInput(void *opened)
 static void *alsaOpenOutput(const char *identifier, char *error, size_t errorSize)
 {
     AlsaOutput *out;
-    snd_seq_port_info_t *info;
     int client, port, rc;
 
     if (!alsaParseAddress(identifier, &client, &port)) {
@@ -345,25 +348,31 @@ static void *alsaOpenOutput(const char *identifier, char *error, size_t errorSiz
             return NULL;
         }
         snd_seq_set_client_name(alsaOutputSeq, CLIENT_NAME);
-        alsaOutputPort = snd_seq_create_simple_port(alsaOutputSeq, "Web MIDI Output",
-                                                SND_SEQ_PORT_CAP_READ,
-                                                SND_SEQ_PORT_TYPE_MIDI_GENERIC
-                                                | SND_SEQ_PORT_TYPE_APPLICATION);
-        if (alsaOutputPort < 0) {
-            WMSetError(error, errorSize, "cannot create an ALSA sequencer port",
-                     snd_strerror(alsaOutputPort));
-            snd_seq_close(alsaOutputSeq);
-            alsaOutputSeq = NULL;
-            return NULL;
-        }
         alsaOutputClient = snd_seq_client_id(alsaOutputSeq);
     }
-    snd_seq_port_info_alloca(&info);
-    rc = snd_seq_get_any_port_info(alsaOutputSeq, client, port, info);
-    out = rc < 0 ? NULL : calloc(1, sizeof *out);
+    out = calloc(1, sizeof *out);
     if (out == NULL || snd_midi_event_new(WM_SYSEX_MAX, &out->encoder) < 0) {
-        WMSetError(error, errorSize, identifier, rc < 0 ? snd_strerror(rc) : "out of memory");
+        WMSetError(error, errorSize, identifier, "out of memory");
         free(out);
+        out = NULL;
+    } else {
+        out->ownPort = snd_seq_create_simple_port(alsaOutputSeq, "Web MIDI Output",
+                                                  SND_SEQ_PORT_CAP_READ,
+                                                  SND_SEQ_PORT_TYPE_MIDI_GENERIC
+                                                  | SND_SEQ_PORT_TYPE_APPLICATION);
+        rc = out->ownPort < 0 ? out->ownPort
+                              : snd_seq_connect_to(alsaOutputSeq, out->ownPort, client, port);
+        if (rc < 0) {
+            WMSetError(error, errorSize, identifier, snd_strerror(rc));
+            if (out->ownPort >= 0) {
+                snd_seq_delete_simple_port(alsaOutputSeq, out->ownPort);
+            }
+            snd_midi_event_free(out->encoder);
+            free(out);
+            out = NULL;
+        }
+    }
+    if (out == NULL) {
         if (alsaOutputUsers == 0) {
             snd_seq_close(alsaOutputSeq);
             alsaOutputSeq = NULL;
@@ -400,8 +409,8 @@ static int alsaSendMessage(void *opened, const uint8_t *bytes, size_t length,
         if (ev.type == SND_SEQ_EVENT_NONE) {
             continue;
         }
-        snd_seq_ev_set_source(&ev, (unsigned char)alsaOutputPort);
-        snd_seq_ev_set_dest(&ev, (unsigned char)output->client, (unsigned char)output->port);
+        snd_seq_ev_set_source(&ev, (unsigned char)output->ownPort);
+        snd_seq_ev_set_subs(&ev);
         snd_seq_ev_set_direct(&ev);
         rc = snd_seq_event_output_direct(alsaOutputSeq, &ev);
         if (rc < 0) {
@@ -418,6 +427,9 @@ static void alsaCloseOutput(void *opened)
     if (output == NULL) {
         return;
     }
+    /* Fails when the device has gone, taking the connection with it. */
+    snd_seq_disconnect_to(alsaOutputSeq, output->ownPort, output->client, output->port);
+    snd_seq_delete_simple_port(alsaOutputSeq, output->ownPort);
     snd_midi_event_free(output->encoder);
     free(output);
     if (--alsaOutputUsers == 0) {

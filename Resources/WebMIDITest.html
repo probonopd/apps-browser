@@ -92,6 +92,19 @@ th { color:var(--dim); font-weight:normal; }
 </section>
 
 <section>
+  <h2>Latency</h2>
+  <div class="row">
+    <label>Back on <select id="latencyInput"></select></label>
+    <label>Ask with <select id="latencyKind">
+      <option value="note">notes (a loopback or echo port)</option>
+      <option value="identity">identity requests (needs SysEx)</option>
+    </select></label>
+    <button id="measure">Measure Round Trip</button>
+    <span id="latency" class="note">Sends to the chosen output 100 times and times what comes back.</span>
+  </div>
+</section>
+
+<section>
   <h2>Log</h2>
   <div class="row">
     <label><input type="checkbox" id="hideRealtime" checked> hide clock and active sensing</label>
@@ -104,7 +117,7 @@ th { color:var(--dim); font-weight:normal; }
 
 <script>
 'use strict';
-var access = null, countIn = 0, countOut = 0, opening = {};
+var access = null, countIn = 0, countOut = 0, opening = {}, probe = null;
 var $ = function (id) { return document.getElementById(id); };
 var NAMES = ['C', 'C#', 'D', 'D#', 'E', 'F', 'F#', 'G', 'G#', 'A', 'A#', 'B'];
 
@@ -158,6 +171,10 @@ function realtime(d) { return d.length === 1 && (d[0] === 0xF8 || d[0] === 0xFE)
 function onMessage(event) {
     var d = event.data;
     countIn++;
+    if (probe) {
+        probe(event);
+        return;
+    }
     if ($('hideRealtime').checked && realtime(d)) {
         return;
     }
@@ -194,6 +211,17 @@ function refresh() {
     });
     if (chosen) {
         $('output').value = chosen;
+    }
+    var back = $('latencyInput').value;
+    $('latencyInput').innerHTML = '';
+    access.inputs.forEach(function (p) {
+        var o = document.createElement('option');
+        o.value = p.id;
+        o.textContent = p.name;
+        $('latencyInput').appendChild(o);
+    });
+    if (back) {
+        $('latencyInput').value = back;
     }
     /* Every input is listened to. Opened first, so a port that cannot be
        opened says why instead of staying closed. */
@@ -296,6 +324,57 @@ $('sendRaw').onclick = function () {
 };
 $('raw').onkeydown = function (e) { if (e.key === 'Enter') { $('sendRaw').onclick(); } };
 $('identity').onclick = function () { send([0xF0, 0x7E, 0x7F, 0x06, 0x01, 0xF7]); };
+/* Round trips through Browser, the system and the device: each request
+   waits for its answer, or 500 ms, before the next goes out. */
+$('measure').onclick = async function () {
+    var output = access && access.outputs.get($('output').value);
+    var input = access && access.inputs.get($('latencyInput').value);
+    var identity = $('latencyKind').value === 'identity', times = [], i;
+    if (!output || !input) {
+        $('latency').textContent = 'Request access and choose an output and an input first.';
+        return;
+    }
+    if (identity && !access.sysexEnabled) {
+        $('latency').textContent = 'Identity requests need access with SysEx.';
+        return;
+    }
+    $('measure').disabled = true;
+    for (i = 0; i < 100; i++) {
+        var note = 20 + i % 100, t0, answered;
+        answered = new Promise(function (resolve) {
+            probe = function (e) {
+                if (e.target !== input) {
+                    return;
+                }
+                if (identity ? e.data[0] === 0xF0 : (e.data[0] & 0xF0) === 0x90 && e.data[1] === note) {
+                    resolve(performance.now() - t0);
+                }
+            };
+            setTimeout(function () { resolve(null); }, 500);
+        });
+        t0 = performance.now();
+        output.send(identity ? [0xF0, 0x7E, 0x7F, 0x06, 0x01, 0xF7] : [0x90, note, 1]);
+        var t = await answered;
+        if (!identity) {
+            output.send([0x80, note, 0]);
+        }
+        if (t !== null) {
+            times.push(t);
+        }
+        $('latency').textContent = 'Measuring\u2026 ' + (i + 1) + ' of 100';
+        await new Promise(function (r) { setTimeout(r, 10); });
+    }
+    probe = null;
+    $('measure').disabled = false;
+    times.sort(function (a, b) { return a - b; });
+    function at(q) { return times[Math.floor(q * (times.length - 1))].toFixed(1); }
+    $('latency').textContent = times.length
+        ? times.length + ' of 100 answered: min ' + at(0) + ', median ' + at(0.5) + ', 95% within '
+          + at(0.95) + ', max ' + at(1) + ' ms'
+        : 'No answers: is the output looped back to the input?';
+    log('note', 'latency: ' + $('latency').textContent);
+};
+
 $('clear').onclick = function () { $('log').innerHTML = ''; countIn = countOut = 0; log('note', 'Cleared.'); };
 log('note', navigator.requestMIDIAccess ? 'Web MIDI is available. Request access to begin.'
                                         : 'This browser has no Web MIDI.');
