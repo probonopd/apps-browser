@@ -1,0 +1,36 @@
+#!/usr/bin/env run_uitest
+# Browser: the lock shows what a site keeps and whether Browser forgets it
+# when you leave it; Window > Websites lists every site. Needs the network.
+#
+# Run with: run_uitest Tests/websites.uitest (Browser installed in SYSTEM)
+
+# Last time's windows would come back instead of a new one.
+shell "/System/Applications/Browser.app/Browser -RestoreSession NO >/dev/null 2>&1 &"
+wait 5s
+target application "Browser"
+wait until window "New Tab" timeout 30s
+
+assert menu item "Window/Websites" exists
+
+# www.google.com sets cookies from its first page.
+select menu "File/Open Location…"
+type "https://www.google.com/"
+press key "Return"
+wait until button "Secure connection" timeout 30s
+wait 3s
+click button "Secure connection"
+wait until window "google.com" timeout 10s
+assert text contains "Cookies of google.com:"
+assert checkbox "Forget this site when I leave" exists
+assert button "Clear Site Now" in window "google.com"
+assert button "Show Certificate…" in window "google.com"
+
+# All Websites ends the sheet and opens the list.
+click button "All Websites…" in window "google.com"
+wait until window "Websites" timeout 10s
+wait until not exists window "google.com" timeout 5s
+assert text contains "Sites that keep data on this computer:"
+assert button "Remove All Data…" in window "Websites"
+
+select menu "Browser/Quit Browser"
+wait until not exists application "Browser" timeout 20s

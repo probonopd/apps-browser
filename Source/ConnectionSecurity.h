@@ -13,6 +13,9 @@
 /* The lock for view's page: its symbol, color and tool tip. */
 void CSUpdateLock(NSButton *lock, WebView *view);
 
+/* How view's page came, in a sentence or two for the user. */
+NSString *CSSummary(WebView *view);
+
 /* The certificate sheet for view's page, on window. */
 void CSShowCertificate(WebView *view, NSWindow *window);
 

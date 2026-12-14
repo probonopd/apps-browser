@@ -75,7 +75,7 @@ static NSString *reasonsFor(NSUInteger errors)
     return [r componentsJoinedByString:@", and "];
 }
 
-static NSString *summaryOf(WebView *view)
+NSString *CSSummary(WebView *view)
 {
     NSString *host = hostOf(view);
     WebCertificate *c = [view serverCertificate];
@@ -308,7 +308,7 @@ static void showCertificate(WebView *view, WebCertificate *certificate, NSString
 
 void CSShowCertificate(WebView *view, NSWindow *window)
 {
-    showCertificate(view, [view serverCertificate], summaryOf(view), window);
+    showCertificate(view, [view serverCertificate], CSSummary(view), window);
 }
 
 /* ---- the warning ---- */

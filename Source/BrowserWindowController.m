@@ -13,6 +13,7 @@
 #import "AppearanceMetrics.h"
 #import "SearchEngines.h"
 #import "Session.h"
+#import "SiteData.h"
 
 #define STATUS_HEIGHT 18.0
 
@@ -344,6 +345,7 @@ static NSMutableArray *sWindows = nil;
 
     [_tabStrip setNeedsDisplay:YES];
     BSSessionDidChange();
+    SDOpenSitesDidChange();
     if (tab && tab != cur)
         return;  /* background tab: only its label needed updating */
 
@@ -458,6 +460,7 @@ static NSMutableArray *sWindows = nil;
     [_tabs makeObjectsPerformSelector:@selector(close)];
     [sWindows removeObject:self];
     BSSessionDidChange();
+    SDOpenSitesDidChange();
     if ([sWindows count] == 0)
         [NSApp terminate:nil];
 }

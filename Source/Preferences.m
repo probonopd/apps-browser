@@ -8,6 +8,7 @@
 #import "SearchEngines.h"
 #import "Session.h"
 #import "Privacy.h"
+#import "WebsitesWindow.h"
 #import "BrowserWindowController.h"
 #import "BrowserFeatures.h"
 #import "BrowserTab.h"
@@ -76,8 +77,8 @@ static const CGFloat kRowGap = 8.0;
 - (id)init
 {
     NSUserDefaults *ud = [NSUserDefaults standardUserDefaults];
-    NSButton *current;
-    CGFloat height = 300.0;
+    NSButton *current, *websites;
+    CGFloat height = 340.0;
 
     if (!(self = [super init])) {
         return nil;
@@ -133,7 +134,16 @@ static const CGFloat kRowGap = 8.0;
     _tracking = [self _checkbox:@"Prevent cross-site tracking" action:@selector(trackingChanged:)];
     _y -= METRICS_TEXT_INPUT_FIELD_HEIGHT;
     _autoplay = [self _checkbox:@"Keep videos quiet until I play them" action:@selector(autoplayChanged:)];
-    _y -= METRICS_TEXT_INPUT_FIELD_HEIGHT;
+    _y -= METRICS_TEXT_INPUT_FIELD_HEIGHT + kRowGap;
+    websites = [[[NSButton alloc] initWithFrame:
+        [self _controlFrameWithHeight:METRICS_BUTTON_HEIGHT width:160]] autorelease];
+    [websites setTitle:@"Manage Websites\u2026"];
+    [websites setBezelStyle:NSRoundedBezelStyle];
+    [websites setTarget:self];
+    [websites setAction:@selector(manageWebsites:)];
+    [websites sizeToFit];
+    [[_panel contentView] addSubview:websites];
+    _y -= METRICS_BUTTON_HEIGHT;
 
     /* The rows decide the height: shrink the panel to them, keeping the
        bottom margin, by moving every control down by what is left over. */
@@ -217,6 +227,12 @@ static const CGFloat kRowGap = 8.0;
 - (void)autoplayChanged:(id)sender
 {
     PRSetKeepsAutoplayQuiet([sender state] == NSOnState);
+}
+
+- (void)manageWebsites:(id)sender
+{
+    (void)sender;
+    SDShowWebsites();
 }
 
 - (void)windowWillClose:(NSNotification *)n

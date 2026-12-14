@@ -12,7 +12,7 @@
 #import "BrowserFeatures.h"
 #import "BookmarksHistory.h"
 #import "Glyphs.h"
-#import "ConnectionSecurity.h"
+#import "SiteSheet.h"
 #import "AppearanceMetrics.h"
 #import "SearchEngines.h"
 
@@ -179,7 +179,7 @@ static NSString *const kSearch = @"BrowserSearch";
 
     (void)sender;
     if (view) {
-        CSShowCertificate(view, _window);
+        SDShowSiteSheet(view, _window);
     }
 }
 

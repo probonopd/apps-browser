@@ -14,6 +14,8 @@
 #import "Preferences.h"
 #import "Session.h"
 #import "Privacy.h"
+#import "SiteData.h"
+#import "WebsitesWindow.h"
 
 @interface AppDelegate : NSObject
 { NSString *_startURL; BOOL _headless; NSString *_shotPath; }
@@ -111,6 +113,9 @@ static NSMenu *buildMenu(void)
     addFullScreenItem(view);
     addDeveloperMenu(view);
     BFAddMenuItems(menu);   /* Find, View, Window › Downloads (BrowserFeatures.h) */
+    [[[menu itemWithTitle:@"Window"] submenu] addItemWithTitle:@"Websites"
+                                                        action:@selector(showWebsites:)
+                                                 keyEquivalent:@""];
     return [menu autorelease];
 }
 
@@ -157,6 +162,21 @@ static NSMenu *buildWebAppMenu(void)
 
 - (void)openFirstWindow
 {
+    NSArray *forget = SDForgetSites();
+
+    /* Sites to forget are forgotten before any page can use what they
+       kept: after a crash, quitting did not get to it. */
+    if ([forget count] && !_headless) {
+        SDForget(forget, ^{
+            [self _openFirstWindow];
+        });
+        return;
+    }
+    [self _openFirstWindow];
+}
+
+- (void)_openFirstWindow
+{
     if (!_headless && BSRestoreSession()) {
         /* A page Browser was started for comes on top of last time's. */
         if (_startURL) {
@@ -173,6 +193,23 @@ static NSMenu *buildWebAppMenu(void)
 - (BOOL)isHeadless { return _headless; }
 - (void)applicationDidFinishLaunching:(NSNotification *)n { (void)n; }
 - (void)applicationWillTerminate:(NSNotification *)n { (void)n; BSSessionWillEnd(); }
+
+/* Sites to forget go before Browser does; it quits once they are gone. */
+- (NSApplicationTerminateReply)applicationShouldTerminate:(NSApplication *)app
+{
+    static BOOL forgotten;
+    NSArray *forget = SDForgetSites();
+
+    /* Replying asks again. */
+    if (![forget count] || forgotten) {
+        return NSTerminateNow;
+    }
+    SDForget(forget, ^{
+        forgotten = YES;
+        [app replyToApplicationShouldTerminate:YES];
+    });
+    return NSTerminateLater;
+}
 
 /* Capture the whole window (chrome + page) so we can see the real UI. */
 - (void)snapshot
@@ -209,6 +246,7 @@ static NSMenu *buildWebAppMenu(void)
     [BrowserWindowController openNewWindowWithURL:WAIsWebApp() ? WAStartURL() : nil];
 }
 - (void)showPreferences:(id)s { (void)s; BPShowPreferences(); }
+- (void)showWebsites:(id)s { (void)s; SDShowWebsites(); }
 - (void)addToDock:(id)s   { [[self _controller] addToDock:s]; }
 - (void)openInBrowser:(id)s { [[self _controller] openInBrowser:s]; }
 - (void)newTab:(id)s      { [[self _controller] newTab:s]; }
