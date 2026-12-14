@@ -13,6 +13,7 @@
 
 #import <AppKit/AppKit.h>
 #import "BookmarksHistory.h"
+#import "SiteIcons.h"
 #import "Bookmarks.h"
 #import "History.h"
 #import "BrowserWindowController.h"
@@ -192,6 +193,10 @@ void BHShowLibrary(BOOL history)
 
     /* The table. */
     _table = [[BHLibraryTable alloc] initWithFrame:NSMakeRect(0, 0, 600, 100)];
+    /* The site's icon, as in its tab, so a site is found by it before reading. */
+    col = [self _column:@"icon" title:@"" width:20];
+    [col setDataCell:[[[NSImageCell alloc] init] autorelease]];
+    [_table addTableColumn:col];
     col = [self _column:@"title" title:@"Title" width:330];
     [col setEditable:YES];   /* only while renaming: see -tableView:shouldEditTableColumn:row: */
     [_table addTableColumn:col];
@@ -546,6 +551,8 @@ static NSString *dayLabel(NSTimeInterval t)
                    stringByAppendingString:[r objectForKey:BHTitle]];
     }
     r = [_rows objectAtIndex:(NSUInteger)row];
+    if ([ident isEqualToString:@"icon"])
+        return ([self _isHeader:r] || BHIsFolder(r)) ? nil : SIIconForURL([r objectForKey:BHURL]);
     if ([self _isHeader:r])
         return [ident isEqualToString:@"title"] ? [r objectForKey:@"Header"] : @"";
     if ([ident isEqualToString:@"title"]) {

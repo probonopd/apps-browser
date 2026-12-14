@@ -44,6 +44,7 @@ Browser_OBJC_FILES = \
 	Source/SiteSheet.m \
 	Source/WebsitesWindow.m \
 	Source/TrackingCodes.m \
+	Source/SiteIcons.m \
 	Source/PageBridge.m \
 	Source/SheetControls.m \
 	Source/WebMIDI.m \

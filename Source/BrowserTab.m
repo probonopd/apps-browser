@@ -14,6 +14,7 @@
 #import "Downloads.h"
 #import "BookmarksHistory.h"
 #import "WebMIDI.h"
+#import "SiteIcons.h"
 #import "WebSerial.h"
 
 @implementation BrowserTab
@@ -289,6 +290,7 @@ static NSString *const BrowserReturnSubmitsLikeClick =
     (void)s; (void)f;
     [_icon release];
     _icon = [image retain];
+    SIStoreIcon(image, _pageURL);
     [_controller tabDidChangeState:self];
 }
 

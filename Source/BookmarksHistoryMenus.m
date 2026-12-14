@@ -9,6 +9,7 @@
 #import <AppKit/AppKit.h>
 #import <WebKit/WebKit.h>
 #import "BookmarksHistory.h"
+#import "SiteIcons.h"
 #import "Bookmarks.h"
 #import "History.h"
 #import "BrowserWindowController.h"
@@ -146,6 +147,7 @@ NSMenu *BHMenuForFolder(NSDictionary *folder, NSString *title)
             i = addItem(m, menuTitle([c objectForKey:BHTitle], [c objectForKey:BHURL]),
                         @selector(openURLOfItem:), nil);
             [i setRepresentedObject:[c objectForKey:BHURL]];
+            [i setImage:SIIconForURL([c objectForKey:BHURL])];
         }
     }
     if ([m numberOfItems] == 0)
@@ -181,6 +183,7 @@ static void emptyMenu(NSMenu *m)
         i = addItem(rc, menuTitle([d objectForKey:BHEntryTitle], [d objectForKey:BHEntryURL]),
                     @selector(reopenClosedItem:), nil);
         [i setTag:(NSInteger)k];
+        [i setImage:SIIconForURL([d objectForKey:BHEntryURL])];
     }
     if ([closed count] == 0)
         [[rc addItemWithTitle:@"(None)" action:NULL keyEquivalent:@""] setEnabled:NO];
@@ -194,6 +197,7 @@ static void emptyMenu(NSMenu *m)
             i = addItem(history, menuTitle([e objectForKey:BHEntryTitle], [e objectForKey:BHEntryURL]),
                         @selector(openURLOfItem:), nil);
             [i setRepresentedObject:[e objectForKey:BHEntryURL]];
+            [i setImage:SIIconForURL([e objectForKey:BHEntryURL])];
         }
     }
     [history addItem:[NSMenuItem separatorItem]];
