@@ -26,6 +26,8 @@ die()
 stage=$1
 gnustep_libs=$2
 here=$(cd "$(dirname "$0")" && pwd)
+# The compiler GNUstep was built with: a system may have no cc at all.
+CC=${CC:-$(gnustep-config --variable=CC)}
 download=$here/download
 
 # The release binaries link NextBSD's libc, libthr and libc++.
@@ -97,13 +99,13 @@ pkg-config --exists glib-2.0 gio-2.0 xkbcommon || die "GLib and xkbcommon header
 mkdir -p "$stage/wrapper"
 for m in "$wrapper_src"/*.m; do
 	o=$stage/wrapper/$(basename "$m" .m).o
-	${CC:-cc} -c -fPIC -x objective-c $(gnustep-config --objc-flags) \
+	"$CC" -c -fPIC -x objective-c $(gnustep-config --objc-flags) \
 	    -I"$wpe_headers" -I"$wpe_headers/wpe-platform" -I"$here/shim" -I"$wrapper_src" \
 	    $(pkg-config --cflags glib-2.0 gio-2.0 xkbcommon) "$m" -o "$o"
 done
 cp -pRP "$wk/Frameworks/WebKit.framework" "$out/Frameworks/"
 rm -f "$fw/libWebKit.so" "$fw"/Headers/*
-${CC:-cc} -shared -o "$fw/libWebKit.so" "$stage"/wrapper/*.o \
+"$CC" -shared -o "$fw/libWebKit.so" "$stage"/wrapper/*.o \
     -L"$wk/Libraries" -lWPEWebKit-2.0 $(gnustep-config --gui-libs) \
     $(pkg-config --libs glib-2.0 gobject-2.0 gio-2.0)
 # Installed under their API names, as WebKit's own build does.
@@ -151,7 +153,7 @@ while [ -s "$queue" ]; do
 	done
 done
 
-${CC:-cc} -o "$stage/replace-string" "$here/replace-string.c"
+"$CC" -o "$stage/replace-string" "$here/replace-string.c"
 
 replace()
 {
@@ -185,7 +187,7 @@ fi
 
 # Every symbol libWebKit and libWPEWebKit take from this system's GNUstep
 # and libraries must be there, or Browser would only fail when it starts.
-${CC:-cc} -o "$stage/check-load" "$here/check-load.c"
+"$CC" -o "$stage/check-load" "$here/check-load.c"
 LD_LIBRARY_PATH="$out/Libraries:$gnustep_libs${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}" \
     "$stage/check-load" "$out/Libraries/libWebKit.so"
 
