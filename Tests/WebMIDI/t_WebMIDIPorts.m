@@ -8,8 +8,38 @@
 #import "Testing.h"
 #include "../../Source/WebMIDIBytes.c"
 #include "../../Source/WebMIDIPorts.c"
+#include "../../Source/WebMIDIAlsa.c"
+#include "../../Source/WebMIDIStream.c"
 
+#include <pthread.h>
+#include <string.h>
 #include <unistd.h>
+
+#if defined(WM_HAVE_ALSA)
+#include <alsa/asoundlib.h>
+
+/* Whether a sequencer client of Browser's (named so in WebMIDIAlsa.c) is
+ * still there. */
+static BOOL hasBrowserClient(void)
+{
+    snd_seq_t *seq;
+    snd_seq_client_info_t *client;
+    BOOL found = NO;
+
+    if (snd_seq_open(&seq, "default", SND_SEQ_OPEN_INPUT, 0) < 0) {
+        return NO;
+    }
+    snd_seq_client_info_alloca(&client);
+    snd_seq_client_info_set_client(client, -1);
+    while (snd_seq_query_next_client(seq, client) >= 0) {
+        if (strcmp(snd_seq_client_info_get_name(client), "Browser") == 0) {
+            found = YES;
+        }
+    }
+    snd_seq_close(seq);
+    return found;
+}
+#endif
 
 /* What arrived on the reader thread, appended in order. */
 static pthread_mutex_t receivedLock = PTHREAD_MUTEX_INITIALIZER;
@@ -112,9 +142,8 @@ int main(void)
         PASS_EQUAL(got, want, "and come back whole, system exclusive included");
         WMOutputClose(out);
         WMInputClose(in);
-#if defined(WM_MIDI_ALSA)
-        PASS(inputClient == -1 && outputClient == -1,
-             "the sequencer clients go with the last port");
+#if defined(WM_HAVE_ALSA)
+        PASS(!hasBrowserClient(), "the sequencer clients go with the last port");
 #endif
     }
     END_SET("loopback")

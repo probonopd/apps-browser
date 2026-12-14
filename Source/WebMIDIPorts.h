@@ -4,10 +4,11 @@
  * SPDX-License-Identifier: BSD-2-Clause
  */
 
-/* The system's MIDI ports, for Web MIDI. One backend per system, chosen
- * when compiling: the ALSA sequencer on Linux, the raw /dev/umidi* device
- * nodes on FreeBSD and NextBSD, sndio on OpenBSD. There is no second
- * choice: a backend that fails says why, and pages are told.
+/* The system's MIDI ports, for Web MIDI, from every backend the system
+ * has (WebMIDIBackend.h): the ALSA sequencer on Linux; the device nodes of
+ * FreeBSD, NextBSD, DragonFly and NetBSD, and on the first three also the
+ * ALSA sequencer of alsa-seq-server; sndio on OpenBSD. A backend that
+ * fails says why, and pages are told.
  *
  * Plain C. The list, open, close and send functions are called from one
  * thread (the main thread); input arrives on reader threads. */

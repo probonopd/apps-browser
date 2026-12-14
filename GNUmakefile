@@ -53,6 +53,8 @@ Browser_C_FILES = \
 	Source/WakeQueue.c \
 	Source/WebMIDIBytes.c \
 	Source/WebMIDIPorts.c \
+	Source/WebMIDIAlsa.c \
+	Source/WebMIDIStream.c \
 	Source/WebSerialPorts.c \
 	Source/WebSerialAccess.c
 
@@ -77,14 +79,22 @@ endif
 ADDITIONAL_GUI_LIBS += -lWebKit
 # History.db (BookmarksHistory.h): the base system's SQLite.
 ADDITIONAL_GUI_LIBS += -lsqlite3
-# Web MIDI's backend (Source/WebMIDIPorts.h): the ALSA sequencer on Linux,
-# sndio on OpenBSD; the raw device nodes of the other BSDs need no library.
+# Web MIDI's backends (Source/WebMIDIBackend.h): the ALSA sequencer on
+# Linux, sndio on OpenBSD; the device nodes of the other BSDs need no
+# library, and on FreeBSD, NextBSD and DragonFly the ALSA sequencer of
+# alsa-seq-server is reached too where alsa-lib is installed.
 WEBMIDI_OS := $(shell uname -s)
 ifeq ($(WEBMIDI_OS),Linux)
 ADDITIONAL_GUI_LIBS += -lasound
 endif
 ifeq ($(WEBMIDI_OS),OpenBSD)
 ADDITIONAL_GUI_LIBS += -lsndio
+endif
+ifneq ($(filter FreeBSD NextBSD DragonFly,$(WEBMIDI_OS)),)
+ifeq ($(shell pkg-config --exists alsa && echo yes),yes)
+ADDITIONAL_CFLAGS += -DWM_HAVE_ALSA=1 $(shell pkg-config --cflags alsa)
+ADDITIONAL_GUI_LIBS += $(shell pkg-config --libs alsa)
+endif
 endif
 # Web Serial (Source/WebSerialPorts.h): the device tree, for USB ids, on
 # FreeBSD, NextBSD and DragonFly.

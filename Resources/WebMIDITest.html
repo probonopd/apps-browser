@@ -104,7 +104,7 @@ th { color:var(--dim); font-weight:normal; }
 
 <script>
 'use strict';
-var access = null, countIn = 0, countOut = 0;
+var access = null, countIn = 0, countOut = 0, opening = {};
 var $ = function (id) { return document.getElementById(id); };
 var NAMES = ['C', 'C#', 'D', 'D#', 'E', 'F', 'F#', 'G', 'G#', 'A', 'A#', 'B'];
 
@@ -195,8 +195,21 @@ function refresh() {
     if (chosen) {
         $('output').value = chosen;
     }
-    /* Listening opens an input; every input is listened to. */
-    access.inputs.forEach(function (p) { p.onmidimessage = onMessage; });
+    /* Every input is listened to. Opened first, so a port that cannot be
+       opened says why instead of staying closed. */
+    access.inputs.forEach(function (p) {
+        if (p.onmidimessage === onMessage || p.state !== 'connected' || opening[p.id]) {
+            return;
+        }
+        opening[p.id] = true;
+        p.open().then(function () {
+            p.onmidimessage = onMessage;
+        }, function (e) {
+            log('bad', 'cannot open ' + p.name + ': ' + e.name + ': ' + e.message);
+        }).then(function () {
+            delete opening[p.id];
+        });
+    });
 }
 
 $('request').onclick = function () {
