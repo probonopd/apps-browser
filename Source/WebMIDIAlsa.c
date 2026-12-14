@@ -64,6 +64,27 @@ static int alsaOutputClient = -1, alsaOutputPort, alsaOutputUsers;
 
 static void alsaCloseInput(void *opened);
 
+/* What a page shows for a port. Port names alone can say nothing of the
+   device (alsa-seq-server calls them "port-0"), so the client's name goes
+   first, unless the port's has it already, as on Linux; both may come
+   padded with spaces. */
+static void alsaPortName(char *name, size_t size, const char *clientName, const char *portName)
+{
+    int clientLength = (int)strlen(clientName), portLength = (int)strlen(portName);
+
+    while (clientLength > 0 && clientName[clientLength - 1] == ' ') {
+        clientLength--;
+    }
+    while (portLength > 0 && portName[portLength - 1] == ' ') {
+        portLength--;
+    }
+    if (clientLength == 0 || strncmp(portName, clientName, (size_t)clientLength) == 0) {
+        snprintf(name, size, "%.*s", portLength, portName);
+    } else {
+        snprintf(name, size, "%.*s %.*s", clientLength, clientName, portLength, portName);
+    }
+}
+
 static int alsaListPorts(WMPortInfo *ports, size_t capacity, unsigned caps, char *error, size_t errorSize)
 {
     snd_seq_t *seq;
@@ -94,8 +115,11 @@ static int alsaListPorts(WMPortInfo *ports, size_t capacity, unsigned caps, char
                 continue;
             }
             if (count < capacity) {
+                char name[sizeof ports[0].name];
                 snprintf(id, sizeof id, "%d:%d", c, snd_seq_port_info_get_port(port));
-                WMFillPort(&ports[count], id, snd_seq_port_info_get_name(port));
+                alsaPortName(name, sizeof name, snd_seq_client_info_get_name(client),
+                             snd_seq_port_info_get_name(port));
+                WMFillPort(&ports[count], id, name);
             }
             count++;
         }

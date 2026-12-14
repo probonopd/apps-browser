@@ -116,6 +116,22 @@ int main(void)
          "a page's made-up output is refused: %s", error);
 
     error[0] = 0;
+#if defined(WM_HAVE_ALSA)
+    START_SET("port names")
+    {
+        char name[128];
+        alsaPortName(name, sizeof name, "Focusrite - Nova", "port-0          ");
+        PASS(strcmp(name, "Focusrite - Nova port-0") == 0,
+             "alsa-seq-server's: the device first, the padding gone (%s)", name);
+        alsaPortName(name, sizeof name, "Midi Through", "Midi Through Port-0");
+        PASS(strcmp(name, "Midi Through Port-0") == 0,
+             "Linux's: the device named once (%s)", name);
+        alsaPortName(name, sizeof name, "", "port-1");
+        PASS(strcmp(name, "port-1") == 0, "no client name: the port's alone (%s)", name);
+    }
+    END_SET("port names")
+
+#endif
     START_SET("loopback")
     {
         char identifier[64];
