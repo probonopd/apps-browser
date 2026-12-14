@@ -1,0 +1,52 @@
+#!/usr/bin/env run_uitest
+# Browser: the lock at the start of the address field for each kind of
+# connection, on real sites, and the warning for a bad certificate. The
+# lock button's name is its tool tip. Needs the network.
+#
+# Run with: run_uitest Tests/connection.uitest (Browser installed)
+
+launch application "Browser"
+wait until window "New Tab" timeout 30s
+
+# Encrypted, valid certificate: gray lock.
+select menu "File/Open Location…"
+type "https://www.heise.de/"
+press key "Return"
+wait until button "Secure connection" timeout 30s
+
+# Not encrypted: open gray lock.
+select menu "File/Open Location…"
+type "http://neverssl.com/"
+press key "Return"
+wait until button "Not secure" timeout 30s
+
+# An authority checked the organization: green lock with its name.
+select menu "File/Open Location…"
+type "https://www.digicert.com"
+type "/"
+press key "Return"
+wait until text contains "Secure connection to DigiCert" timeout 30s
+
+# Expired certificate: the warning; Go Back is the default answer.
+select menu "File/Open Location…"
+type "https://expired.badssl.c"
+type "om/"
+press key "Return"
+wait until text contains "This connection is not private" timeout 30s
+assert text contains "it has expired"
+assert button "Visit Anyway"
+assert button "Show Certificate"
+press key "Return"
+wait until not exists text "This connection is not private" timeout 10s
+
+# Visit Anyway: the page loads, under an open red lock.
+select menu "File/Open Location…"
+type "https://expired.badssl.c"
+type "om/"
+press key "Return"
+wait until button "Visit Anyway" timeout 30s
+click button "Visit Anyway"
+wait until button "Not fully secure" timeout 30s
+
+select menu "Browser/Quit Browser"
+wait until not exists application "Browser" timeout 15s
