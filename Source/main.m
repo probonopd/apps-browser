@@ -263,10 +263,15 @@ int main(int argc, const char **argv)
     AppDelegate *d = [AppDelegate new];
     NSString *url = nil, *shot = nil;
     for (int i = 1; i < argc; i++) {
-        if (!strcmp(argv[i], "--snapshot") && i + 1 < argc)
+        if (!strcmp(argv[i], "--snapshot") && i + 1 < argc) {
             shot = [NSString stringWithUTF8String:argv[++i]];
-        else
+        } else if (argv[i][0] == '-' && i + 1 < argc) {
+            /* -Key value sets a default for this run (-GSScaleFactor 2):
+               GNUstep reads the pair itself, neither is a page to open. */
+            i++;
+        } else {
             url = [NSString stringWithUTF8String:argv[i]];
+        }
     }
     /* The home page is also what the + button and Cmd-T open. */
     [[NSUserDefaults standardUserDefaults] registerDefaults:
