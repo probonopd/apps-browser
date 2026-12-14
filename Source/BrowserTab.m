@@ -27,7 +27,8 @@
     _controller = controller;
     _title = [@"New Tab" copy];
 
-    _webView = [[BrowserWebView alloc] initWithFrame:NSMakeRect(0, 0, 1024, 700)];
+    _webView = [[BrowserWebView alloc] initWithFrame:NSMakeRect(0, 0, 1024, 700)
+                                 usesPrivateBrowsing:[controller isPrivate]];
     [_webView setAutoresizingMask:NSViewWidthSizable | NSViewHeightSizable];
     [_webView setFrameLoadDelegate:self];
     [_webView setUIDelegate:self];
@@ -290,7 +291,10 @@ static NSString *const BrowserReturnSubmitsLikeClick =
     (void)s; (void)f;
     [_icon release];
     _icon = [image retain];
-    SIStoreIcon(image, _pageURL);
+    /* A private page leaves no trace, its icon on disk included. */
+    if (![s usesPrivateBrowsing]) {
+        SIStoreIcon(image, _pageURL);
+    }
     [_controller tabDidChangeState:self];
 }
 

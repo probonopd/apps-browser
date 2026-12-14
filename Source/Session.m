@@ -33,6 +33,10 @@ static NSArray *snapshot(void)
 
     for (BrowserWindowController *c in [BrowserWindowController windowControllers]) {
         NSMutableArray *tabs = [NSMutableArray array];
+        /* Nothing of a private window is kept, so nothing comes back. */
+        if ([c isPrivate]) {
+            continue;
+        }
         BrowserTab *current = [c _currentTab];
         NSUInteger selected = 0;
 

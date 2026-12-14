@@ -25,13 +25,19 @@
     NSString            *_downloadStatus;  /* shown when nothing is loading */
     NSString            *_hoverLink;       /* the link under the pointer */
     NSMutableArray      *_tabs;
+    BOOL                 _private;         /* pages leave nothing behind */
 }
 
 + (BrowserWindowController *)openNewWindowWithURL:(NSString *)url;
+/* A window whose pages leave no history, cookies, storage or session
+ * behind (WebView's private browsing). */
++ (BrowserWindowController *)openNewPrivateWindow;
 /* Every Browser window's controller, in the order they were opened. */
 + (NSArray *)windowControllers;
 
 - (id)init;
+- (id)initPrivate:(BOOL)private;
+- (BOOL)isPrivate;
 - (NSWindow *)window;
 - (NSArray *)tabs;   /* BrowserTab, in the order of the tab strip */
 - (void)newTab:(id)sender;

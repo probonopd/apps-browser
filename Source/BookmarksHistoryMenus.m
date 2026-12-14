@@ -96,21 +96,22 @@ void BHOpenURL(NSString *url)
 
 /* ---- Hooks from BrowserTab ---- */
 
+/* Private pages are not part of history, not even of the recently closed. */
 void BHRecordVisit(WebView *view)
 {
-    if (!WAIsWebApp())
+    if (!WAIsWebApp() && ![view usesPrivateBrowsing])
         [[BHHistory sharedHistory] recordVisitToURL:[view mainFrameURL]];
 }
 
 void BHRecordTitle(WebView *view, NSString *title)
 {
-    if (!WAIsWebApp())
+    if (!WAIsWebApp() && ![view usesPrivateBrowsing])
         [[BHHistory sharedHistory] setTitle:title forURL:[view mainFrameURL]];
 }
 
 void BHTabWillClose(WebView *view, NSString *title)
 {
-    if (!WAIsWebApp())
+    if (!WAIsWebApp() && ![view usesPrivateBrowsing])
         [[BHHistory sharedHistory] noteClosedURL:[view mainFrameURL] title:title];
 }
 

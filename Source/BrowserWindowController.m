@@ -75,6 +75,15 @@ static NSMutableArray *sWindows = nil;
     return c;
 }
 
++ (BrowserWindowController *)openNewPrivateWindow
+{
+    BrowserWindowController *c = [[self alloc] initPrivate:YES];
+    if (!sWindows) sWindows = [[NSMutableArray alloc] init];
+    [sWindows addObject:c];
+    [[c window] makeKeyAndOrderFront:nil];
+    return c;
+}
+
 + (NSArray *)windowControllers
 {
     return sWindows;
@@ -82,8 +91,28 @@ static NSMutableArray *sWindows = nil;
 
 - (id)init
 {
+    return [self initPrivate:NO];
+}
+
+- (BOOL)isPrivate
+{
+    return _private;
+}
+
+/* The window's name with what it shows: private windows say so, as every
+   tab in them is private. */
+- (NSString *)_windowTitle:(NSString *)title
+{
+    NSString *t = [title length] ? title : (WAIsWebApp() ? WAName() : @"Browser");
+    return _private ? [t stringByAppendingString:@" (Private)"] : t;
+}
+
+- (id)initPrivate:(BOOL)private
+{
     self = [super init];
     if (!self) return nil;
+    /* Before the first tab: its view is made private or not. */
+    _private = private && !WAIsWebApp();
 
     _tabs = [[NSMutableArray alloc] init];
 
@@ -94,7 +123,7 @@ static NSMutableArray *sWindows = nil;
                           | NSMiniaturizableWindowMask | NSResizableWindowMask
                     backing:NSBackingStoreBuffered
                       defer:NO];
-    [_window setTitle:WAIsWebApp() ? WAName() : @"Browser"];
+    [_window setTitle:[self _windowTitle:nil]];
     [_window setDelegate:(id)self];
     [_window setAcceptsMouseMovedEvents:YES];
 
@@ -371,7 +400,7 @@ static NSMutableArray *sWindows = nil;
         [_urlField setStringValue:u];
 
     NSString *t = [cur title];
-    [_window setTitle:[t length] ? t : (WAIsWebApp() ? WAName() : @"Browser")];
+    [_window setTitle:[self _windowTitle:t]];
     BHWindowDidChangeState(self, u, t);   /* the star */
 }
 

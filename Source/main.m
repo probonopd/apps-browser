@@ -105,6 +105,8 @@ static NSMenu *buildMenu(void)
     addPreferencesItem([[menu itemAtIndex:0] submenu]);
     file = addSubmenu(menu, @"File");
     [file addItemWithTitle:@"New Window" action:@selector(newWindow:) keyEquivalent:@"n"];
+    [file addItemWithTitle:@"New Private Window" action:@selector(newPrivateWindow:)
+             keyEquivalent:@"N"];
     [file addItemWithTitle:@"New Tab"    action:@selector(newTab:)    keyEquivalent:@"t"];
     [file addItemWithTitle:@"Open Location\u2026" action:@selector(focusURLField:) keyEquivalent:@"l"];
     [file addItem:[NSMenuItem separatorItem]];
@@ -249,6 +251,11 @@ static NSMenu *buildWebAppMenu(void)
 {
     (void)s;
     [BrowserWindowController openNewWindowWithURL:WAIsWebApp() ? WAStartURL() : nil];
+}
+- (void)newPrivateWindow:(id)s
+{
+    (void)s;
+    [BrowserWindowController openNewPrivateWindow];
 }
 - (void)showPreferences:(id)s { (void)s; BPShowPreferences(); }
 - (void)showWebsites:(id)s { (void)s; SDShowWebsites(); }
