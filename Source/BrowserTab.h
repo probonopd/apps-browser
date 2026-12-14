@@ -21,6 +21,8 @@
     NSString               *_typedAddress; /* typed, not yet entered */
     BOOL                    _showingError; /* loading Browser's error page */
     NSString               *_deferredURL;  /* restored, loads when first shown */
+    NSString               *_pageURL;      /* the page shown: WebKit forgets it
+                                              when the page's process ends */
 }
 
 - (id)initWithController:(BrowserWindowController *)controller;
@@ -39,8 +41,17 @@
 - (void)loadDeferredURL;
 /* The page's address, or the one it will load when first shown. */
 - (NSString *)URLString;
+/* The address of the last page shown that was not Browser's own error or
+ * crash page. */
+- (NSString *)pageURL;
 /* What was typed in the address field and not entered, kept while
  * another tab is showing (nextbsd/nextbsd#919); nil for none. */
 - (NSString *)typedAddress;
 - (void)setTypedAddress:(NSString *)s;
+@end
+
+/* A page whose process crashed or hangs (PageRecovery.m). */
+@interface BrowserTab (PageRecovery)
+/* Takes down the not-responding sheet, if the page has one up. */
+- (void)_endHangSheet;
 @end

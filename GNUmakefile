@@ -35,7 +35,8 @@ Browser_OBJC_FILES = \
 	Source/FullScreen.m \
 	Source/SearchEngines.m \
 	Source/Preferences.m \
-	Source/Session.m
+	Source/Session.m \
+	Source/PageRecovery.m
 
 # Builds against WebKit.framework installed in /System/Library/Frameworks.
 # Without it, the prebuilt release of nextbsd/WebKit and the libraries it needs

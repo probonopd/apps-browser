@@ -103,6 +103,7 @@ static NSString *siteOfOrigin(NSString *origin)
 {
     if (_closed) return;
     _closed = YES;
+    [self _endHangSheet];
     [_webView setFrameLoadDelegate:nil];
     [_webView setUIDelegate:nil];
     [_webView stopLoading:nil];
@@ -118,6 +119,7 @@ static NSString *siteOfOrigin(NSString *origin)
     [_title release];
     [_typedAddress release];
     [_deferredURL release];
+    [_pageURL release];
     [super dealloc];
 }
 
@@ -225,8 +227,27 @@ static NSString *const BrowserReturnSubmitsLikeClick =
     BFPageDidCommit(self);   /* zoom, right-click menu, find */
     if (_showingError)
         _showingError = NO;   /* Browser's own error page: not a visit */
-    else
+    else {
         BHRecordVisit(s);   /* History */
+        [self _notePageURL:[s mainFrameURL]];
+    }
+}
+
+- (void)_notePageURL:(NSString *)url
+{
+    /* A page's process that ends reports an empty address first. */
+    if (![url length]) {
+        return;
+    }
+    if (url != _pageURL) {
+        [_pageURL release];
+        _pageURL = [url copy];
+    }
+}
+
+- (NSString *)pageURL
+{
+    return _pageURL;
 }
 
 - (void)webView:(WebView *)s didChangeProgress:(double)p
@@ -240,8 +261,9 @@ static NSString *const BrowserReturnSubmitsLikeClick =
  * sites navigate this way): show the new one. */
 - (void)webView:(WebView *)s didChangeLocationWithinPageForFrame:(id)f
 {
-    (void)s; (void)f;
+    (void)f;
     BHRecordVisit(s);   /* History */
+    [self _notePageURL:[s mainFrameURL]];
     [_controller tabDidChangeState:self];
 }
 
