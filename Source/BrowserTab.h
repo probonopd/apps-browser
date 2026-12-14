@@ -9,7 +9,8 @@
 
 @class BrowserWindowController;
 
-@interface BrowserTab : NSObject <WebFrameLoadDelegate, WebUIDelegate, WebDownloadDelegate>
+@interface BrowserTab : NSObject <WebFrameLoadDelegate, WebUIDelegate, WebDownloadDelegate,
+                                  WebPolicyDelegate>
 {
     WebView                *_webView;
     BOOL                    _closed;

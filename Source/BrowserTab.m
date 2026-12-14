@@ -4,6 +4,9 @@
  */
 
 #import "BrowserTab.h"
+#import "Privacy.h"
+#import "SiteData.h"
+#import "TrackingCodes.h"
 #import "ConnectionSecurity.h"
 #import "BrowserWindowController.h"
 #import "BrowserFeatures.h"
@@ -26,6 +29,7 @@
     [_webView setFrameLoadDelegate:self];
     [_webView setUIDelegate:self];
     [_webView setDownloadDelegate:self];
+    [_webView setPolicyDelegate:self];
 
     _item = [[NSTabViewItem alloc] initWithIdentifier:self];
     [_item setLabel:_title];
@@ -106,6 +110,7 @@ static NSString *siteOfOrigin(NSString *origin)
     [self _endHangSheet];
     [_webView setFrameLoadDelegate:nil];
     [_webView setUIDelegate:nil];
+    [_webView setPolicyDelegate:nil];
     [_webView stopLoading:nil];
     [_webView loadHTMLString:@"" baseURL:@"about:blank"];
 }
@@ -114,6 +119,7 @@ static NSString *siteOfOrigin(NSString *origin)
 {
     [_webView setFrameLoadDelegate:nil];
     [_webView setDownloadDelegate:nil];
+    [_webView setPolicyDelegate:nil];
     [_webView release];
     [_item release];
     [_title release];
@@ -209,6 +215,29 @@ static NSString *const BrowserReturnSubmitsLikeClick =
   "})();";
 
 /* ---- WebFrameLoadDelegate ---- */
+
+/* A link from one site to another often carries codes telling the site
+ * who sent the user (TrackingCodes.h). The page opens without them; a
+ * site's links to itself keep theirs, as it may rely on its own. */
+- (void)webView:(WebView *)s decidePolicyForNavigationAction:(NSDictionary *)info
+        request:(NSURLRequest *)request frame:(WebFrame *)frame
+        decisionListener:(id<WebPolicyDecisionListener>)listener
+{
+    NSURL *url = [request URL];
+    /* The view names the page asked about by now; the one being left is the
+       last that was shown. */
+    NSString *from = SDSiteForHost([[NSURL URLWithString:_pageURL] host]);
+    NSURL *clean;
+
+    (void)s; (void)info; (void)frame;
+    if (!PRRemovesTrackingCodes() || (from && [from isEqualToString:SDSiteForHost([url host])])
+        || !(clean = TCURLWithoutTrackingCodes(url))) {
+        [listener use];
+        return;
+    }
+    [listener ignore];
+    [self loadURLString:[clean absoluteString]];
+}
 
 - (void)webView:(WebView *)s didStartProvisionalLoadForFrame:(id)f
 {

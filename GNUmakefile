@@ -41,7 +41,8 @@ Browser_OBJC_FILES = \
 	Source/SiteData.m \
 	Source/CookieList.m \
 	Source/SiteSheet.m \
-	Source/WebsitesWindow.m
+	Source/WebsitesWindow.m \
+	Source/TrackingCodes.m
 
 # Builds against WebKit.framework installed in /System/Library/Frameworks.
 # Without it, the prebuilt release of nextbsd/WebKit and the libraries it needs

@@ -9,6 +9,7 @@
 
 static NSString *const kTrackingKey = @"PreventCrossSiteTracking";
 static NSString *const kAutoplayKey = @"KeepAutoplayQuiet";
+static NSString *const kTrackingCodesKey = @"RemoveTrackingCodes";
 
 static void registerDefaults(void)
 {
@@ -18,7 +19,8 @@ static void registerDefaults(void)
         [[NSUserDefaults standardUserDefaults] registerDefaults:
             [NSDictionary dictionaryWithObjectsAndKeys:
                 [NSNumber numberWithBool:YES], kTrackingKey,
-                [NSNumber numberWithBool:YES], kAutoplayKey, nil]];
+                [NSNumber numberWithBool:YES], kAutoplayKey,
+                [NSNumber numberWithBool:YES], kTrackingCodesKey, nil]];
         done = YES;
     }
 }
@@ -33,6 +35,18 @@ void PRSetPreventsCrossSiteTracking(BOOL flag)
 {
     [[NSUserDefaults standardUserDefaults] setBool:flag forKey:kTrackingKey];
     PRApplyPrivacySettings();
+}
+
+BOOL PRRemovesTrackingCodes(void)
+{
+    registerDefaults();
+    return [[NSUserDefaults standardUserDefaults] boolForKey:kTrackingCodesKey];
+}
+
+/* Asked at each page that is opened, so nothing else needs telling. */
+void PRSetRemovesTrackingCodes(BOOL flag)
+{
+    [[NSUserDefaults standardUserDefaults] setBool:flag forKey:kTrackingCodesKey];
 }
 
 BOOL PRKeepsAutoplayQuiet(void)

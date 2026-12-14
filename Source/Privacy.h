@@ -5,12 +5,14 @@
  */
 
 /* Protections that are on without the user doing anything: no cross-site
- * tracking and no sound starting by itself. Both can be turned off in
- * Preferences, as they may break a site. */
+ * tracking, no tracking codes in addresses, and no sound starting by
+ * itself. Each can be turned off in Preferences, as it may break a site. */
 #import <Foundation/Foundation.h>
 
 BOOL PRPreventsCrossSiteTracking(void);
 void PRSetPreventsCrossSiteTracking(BOOL flag);
+BOOL PRRemovesTrackingCodes(void);
+void PRSetRemovesTrackingCodes(BOOL flag);
 BOOL PRKeepsAutoplayQuiet(void);
 void PRSetKeepsAutoplayQuiet(BOOL flag);
 

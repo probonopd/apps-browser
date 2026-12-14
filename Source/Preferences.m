@@ -27,6 +27,7 @@ static const CGFloat kRowGap = 8.0;
     NSButton *_restore;
     NSButton *_tracking;
     NSButton *_autoplay;
+    NSButton *_codes;
     CGFloat _y;   /* the top of the next row, from the panel's bottom */
 }
 @end
@@ -78,7 +79,7 @@ static const CGFloat kRowGap = 8.0;
 {
     NSUserDefaults *ud = [NSUserDefaults standardUserDefaults];
     NSButton *current, *websites;
-    CGFloat height = 340.0;
+    CGFloat height = 370.0;
 
     if (!(self = [super init])) {
         return nil;
@@ -133,6 +134,8 @@ static const CGFloat kRowGap = 8.0;
     [self _label:@"Privacy:"];
     _tracking = [self _checkbox:@"Prevent cross-site tracking" action:@selector(trackingChanged:)];
     _y -= METRICS_TEXT_INPUT_FIELD_HEIGHT;
+    _codes = [self _checkbox:@"Remove tracking codes from addresses" action:@selector(codesChanged:)];
+    _y -= METRICS_TEXT_INPUT_FIELD_HEIGHT;
     _autoplay = [self _checkbox:@"Keep videos quiet until I play them" action:@selector(autoplayChanged:)];
     _y -= METRICS_TEXT_INPUT_FIELD_HEIGHT + kRowGap;
     websites = [[[NSButton alloc] initWithFrame:
@@ -170,6 +173,7 @@ static const CGFloat kRowGap = 8.0;
     [_restore setState:BSRestoresSession() ? NSOnState : NSOffState];
     [_tracking setState:PRPreventsCrossSiteTracking() ? NSOnState : NSOffState];
     [_autoplay setState:PRKeepsAutoplayQuiet() ? NSOnState : NSOffState];
+    [_codes setState:PRRemovesTrackingCodes() ? NSOnState : NSOffState];
     [_panel makeKeyAndOrderFront:nil];
 }
 
@@ -221,6 +225,11 @@ static const CGFloat kRowGap = 8.0;
 - (void)trackingChanged:(id)sender
 {
     PRSetPreventsCrossSiteTracking([sender state] == NSOnState);
+}
+
+- (void)codesChanged:(id)sender
+{
+    PRSetRemovesTrackingCodes([sender state] == NSOnState);
 }
 
 /* Pages already open keep the policy they were opened with. */

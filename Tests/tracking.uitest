@@ -1,0 +1,21 @@
+#!/usr/bin/env run_uitest
+# Browser: an address carrying tracking codes opens without them; the
+# site's own parameters stay. Needs the network.
+#
+# Run with: run_uitest Tests/tracking.uitest (Browser installed in SYSTEM)
+
+# Last time's windows would come back instead of a new one.
+shell "/System/Applications/Browser.app/Browser -RestoreSession NO >/dev/null 2>&1 &"
+wait 5s
+target application "Browser"
+wait until window "New Tab" timeout 30s
+
+select menu "File/Open Location…"
+type "https://example.org/?utm_source=news"
+type "&id=1&fbclid=xyz"
+press key "Return"
+wait until textfield "https://example.org/?id=1" timeout 20s
+assert window "Example Domain"
+
+select menu "Browser/Quit Browser"
+wait until not exists application "Browser" timeout 20s
