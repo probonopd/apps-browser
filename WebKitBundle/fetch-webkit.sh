@@ -58,7 +58,7 @@ get nextbsd-webkit-support "nextbsd-webkit-support-$arch.tar.gz"
 # Browser was written against: it is a thin layer over libWPEWebKit, and
 # Browser needs more of it than the release has. WebKit itself is not built.
 wrapper_repo=probonopd/WebKit
-wrapper_commit=7d6928580c1da2f38ed1cfc1b1049970b0127e39
+wrapper_commit=f9b354283ebae182f6c334d956ce7b705510d328
 wrapper_dir=Source/WebKit/UIProcess/API/wpe/gnustep
 wrapper_files="GSWebBackForwardList.h GSWebBackForwardList.m GSWebBackForwardListInternal.h
 GSWebCertificate.h GSWebCertificate.m GSWebCertificateInternal.h

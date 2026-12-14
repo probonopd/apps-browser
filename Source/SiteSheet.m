@@ -62,6 +62,24 @@ static NSButton *button(NSString *title, id target, SEL action)
     return b;
 }
 
+/* What the page captures now, for the sheet; nil when nothing. */
+static NSString *captureText(WebView *view)
+{
+    BOOL camera = [view cameraCaptureState] != WebMediaCaptureNone;
+    BOOL microphone = [view microphoneCaptureState] != WebMediaCaptureNone;
+
+    if (camera && microphone) {
+        return @"This page is using your camera and microphone.";
+    }
+    if (camera) {
+        return @"This page is using your camera.";
+    }
+    if (microphone) {
+        return @"This page is using your microphone.";
+    }
+    return nil;
+}
+
 /* ---- the sheet ---- */
 
 @interface SDSitePanel : NSPanel
@@ -93,11 +111,16 @@ static NSButton *button(NSString *title, id target, SEL action)
                                  METRICS_FONT_SYSTEM_REGULAR_13);
     NSButton *certificate = [view serverCertificate]
         ? button(@"Show Certificate…", self, @selector(showCertificate:)) : nil;
+    NSString *capturing = captureText(view);
+    NSTextField *capture = capturing ? label(capturing, inner, METRICS_FONT_SYSTEM_BOLD_13) : nil;
+    NSButton *stop = capturing ? button(@"Stop", self, @selector(stopCapture:)) : nil;
     NSButton *done = button(@"Done", self, @selector(done:));
     NSButton *all = button(@"All Websites…", self, @selector(allWebsites:));
     NSButton *clear = button(@"Clear Site Now", self, @selector(clearSite:));
     CGFloat h = METRICS_CONTENT_TOP_MARGIN + NSHeight([summary frame])
               + (certificate ? METRICS_BUTTON_VERT_INTERSPACE / 2 + METRICS_BUTTON_HEIGHT : 0)
+              + (capture ? METRICS_BUTTON_VERT_INTERSPACE + NSHeight([capture frame])
+                           + METRICS_BUTTON_VERT_INTERSPACE / 2 + METRICS_BUTTON_HEIGHT : 0)
               + METRICS_BUTTON_VERT_INTERSPACE + METRICS_TEXT_INPUT_FIELD_HEIGHT
               + NSHeight([note frame]) + METRICS_BUTTON_VERT_INTERSPACE
               + [permissions count] * (rowH + rowGap) - rowGap + METRICS_BUTTON_VERT_INTERSPACE
@@ -123,6 +146,14 @@ static NSButton *button(NSString *title, id target, SEL action)
         y -= METRICS_BUTTON_VERT_INTERSPACE / 2 + METRICS_BUTTON_HEIGHT;
         [certificate setFrameOrigin:NSMakePoint(m, y)];
         [cv addSubview:certificate];
+    }
+    if (capture) {
+        y -= METRICS_BUTTON_VERT_INTERSPACE + NSHeight([capture frame]);
+        [capture setFrameOrigin:NSMakePoint(m, y)];
+        [cv addSubview:capture];
+        y -= METRICS_BUTTON_VERT_INTERSPACE / 2 + METRICS_BUTTON_HEIGHT;
+        [stop setFrameOrigin:NSMakePoint(m, y)];
+        [cv addSubview:stop];
     }
 
     y -= METRICS_BUTTON_VERT_INTERSPACE + METRICS_TEXT_INPUT_FIELD_HEIGHT;
@@ -182,6 +213,13 @@ static NSButton *button(NSString *title, id target, SEL action)
 - (void)forgetChanged:(id)sender
 {
     SDSetForgetsSite(_site, [sender state] == NSOnState);
+}
+
+- (void)stopCapture:(id)sender
+{
+    (void)sender;
+    [_view stopMediaCapture];
+    [NSApp endSheet:self];
 }
 
 - (void)clearSite:(id)sender

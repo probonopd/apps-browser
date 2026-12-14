@@ -35,6 +35,9 @@
 - (NSString *)title;
 /* The site's icon for the page; nil until it has one. */
 - (NSImage *)icon;
+/* WebMediaCaptureActive while the page uses the camera or the microphone,
+ * Muted while it has paused them. */
+- (WebMediaCaptureState)captureState;
 - (double)progress;
 - (BOOL)isLoading;
 - (void)loadURLString:(NSString *)s;

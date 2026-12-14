@@ -22,6 +22,7 @@ static const CGFloat kMaxTabWidth = 200.0;
 static const CGFloat kCloseSize = 12.0;
 static const CGFloat kPadding = 3.0;
 static const CGFloat kIconSize = 16.0;
+static const CGFloat kCaptureDot = 8.0;
 
 @implementation TabStrip
 
@@ -132,7 +133,8 @@ static const CGFloat kIconSize = 16.0;
     [x stroke];
 }
 
-- (void)drawLabel:(NSString *)label icon:(NSImage *)icon inRect:(NSRect)r
+- (void)drawLabel:(NSString *)label icon:(NSImage *)icon
+          capture:(WebMediaCaptureState)capture inRect:(NSRect)r
 {
     NSMutableParagraphStyle *style = [[[NSMutableParagraphStyle alloc] init] autorelease];
     NSDictionary *attrs;
@@ -154,6 +156,18 @@ static const CGFloat kIconSize = 16.0;
           respectFlipped:YES hints:nil];
         text.origin.x += kIconSize + kPadding;
         text.size.width -= kIconSize + kPadding;
+    }
+    /* A page using the camera or microphone is found among many tabs by a
+       recording dot; gray while the page has paused it. */
+    if (capture != WebMediaCaptureNone) {
+        NSRect dot = NSMakeRect(NSMinX(text), floor(NSMidY(r) - kCaptureDot / 2.0),
+                                kCaptureDot, kCaptureDot);
+        [(capture == WebMediaCaptureActive
+              ? [NSColor colorWithCalibratedRed:0.85 green:0.1 blue:0.1 alpha:1.0]
+              : [NSColor grayColor]) set];
+        [[NSBezierPath bezierPathWithOvalInRect:dot] fill];
+        text.origin.x += kCaptureDot + kPadding;
+        text.size.width -= kCaptureDot + kPadding;
     }
     [label drawInRect:text withAttributes:attrs];
 }
@@ -237,7 +251,8 @@ static const CGFloat kIconSize = 16.0;
         }
         [theme drawTabFillInRect:r forPart:on ? GSTabSelectedFill : GSTabUnSelectedFill
                             type:kType];
-        [self drawLabel:[item label] icon:[(BrowserTab *)[item identifier] icon] inRect:r];
+        [self drawLabel:[item label] icon:[(BrowserTab *)[item identifier] icon]
+                capture:[(BrowserTab *)[item identifier] captureState] inRect:r];
         [self drawCloseButton:[self closeRect:i]
                         hover:i == _hoverClose && _pressedClose < 0
                       pressed:i == _pressedClose && _closeArmed];

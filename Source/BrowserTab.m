@@ -259,6 +259,26 @@ static NSString *const BrowserReturnSubmitsLikeClick =
     [_controller tabDidChangeState:self];
 }
 
+- (WebMediaCaptureState)captureState
+{
+    WebMediaCaptureState camera = [_webView cameraCaptureState];
+    WebMediaCaptureState microphone = [_webView microphoneCaptureState];
+
+    if (camera == WebMediaCaptureActive || microphone == WebMediaCaptureActive) {
+        return WebMediaCaptureActive;
+    }
+    if (camera == WebMediaCaptureMuted || microphone == WebMediaCaptureMuted) {
+        return WebMediaCaptureMuted;
+    }
+    return WebMediaCaptureNone;
+}
+
+- (void)webViewMediaCaptureStateDidChange:(WebView *)s
+{
+    (void)s;
+    [_controller tabDidChangeState:self];
+}
+
 - (void)webView:(WebView *)s didReceiveIcon:(NSImage *)image forFrame:(id)f
 {
     (void)s; (void)f;
