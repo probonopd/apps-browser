@@ -37,6 +37,7 @@ Browser_OBJC_FILES = \
 	Source/Preferences.m \
 	Source/Session.m \
 	Source/PageRecovery.m \
+	Source/Permissions.m \
 	Source/Privacy.m \
 	Source/SiteData.m \
 	Source/CookieList.m \

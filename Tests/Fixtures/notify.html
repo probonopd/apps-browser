@@ -1,0 +1,16 @@
+<!DOCTYPE html>
+<html><head><meta charset="utf-8"><title>Notifications not asked</title></head>
+<body style="margin:0">
+<!-- WebKit asks only when the user did something on the page: the whole
+     page is the button. -->
+<button id="ask" style="width:100vw;height:100vh;font-size:24px">Ask to show notifications</button>
+<script>
+document.getElementById("ask").onclick = function () {
+    Notification.requestPermission().then(function (answer) {
+        document.title = "Notifications " + answer;
+        if (answer === "granted")
+            new Notification("Browser test", { body: "Notifications from a page reach the desktop." });
+    });
+};
+</script>
+</body></html>

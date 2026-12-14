@@ -56,48 +56,6 @@
     [_controller performSelector:@selector(closeBrowserTab:) withObject:self afterDelay:0];
 }
 
-/* A page asked for the camera and/or microphone (getUserMedia). Ask once
- * per site and per kind of device; the answer lasts until Browser quits.
- * Screen sharing doesn't come here: the window server asks for that. */
-static NSMutableDictionary *mediaDecisions;
-
-static NSString *siteOfOrigin(NSString *origin)
-{
-    NSURL *u = [NSURL URLWithString:origin];
-    NSString *host = [u host];
-    if (![host length])
-        return origin;
-    NSNumber *port = [u port];
-    return port ? [NSString stringWithFormat:@"%@:%@", host, port] : host;
-}
-
-- (BOOL)webView:(WebView *)sender shouldAllowMediaCaptureFromOrigin:(NSString *)origin
-          audio:(BOOL)audio video:(BOOL)video
-{
-    (void)sender;
-    if (!audio && !video)
-        return NO;
-    if (!mediaDecisions)
-        mediaDecisions = [[NSMutableDictionary alloc] init];
-
-    NSString *site = siteOfOrigin(origin ? origin : @"");
-    NSString *what = (audio && video) ? @"your camera and microphone"
-                   : video ? @"your camera" : @"your microphone";
-    NSString *key = [NSString stringWithFormat:@"%@ %d%d", site, audio, video];
-
-    NSNumber *known = [mediaDecisions objectForKey:key];
-    if (known)
-        return [known boolValue];
-
-    NSInteger r = NSRunAlertPanel(
-        [NSString stringWithFormat:@"Allow %@ to use %@?", site, what],
-        @"Browser remembers your answer for this site until you quit.",
-        @"Allow", @"Don't Allow", nil);
-    BOOL allow = (r == NSAlertDefaultReturn);
-    [mediaDecisions setObject:[NSNumber numberWithBool:allow] forKey:key];
-    return allow;
-}
-
 /* nextbsd/apps-browser#8: the tab's window or the tab itself is closing.
  * The WebView isn't necessarily freed with it (something can still hold
  * it), and until it is, its page keeps running: a video's sound played on

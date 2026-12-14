@@ -1,0 +1,44 @@
+#!/usr/bin/env run_uitest
+# Browser: a site asking to show notifications is asked about once, the
+# answer is remembered, and the site's sheet changes it.
+#
+# Run with: run_uitest Tests/permissions.uitest (Browser installed in SYSTEM)
+
+shell "${testdir}/Fixtures/serve.sh ${testdir}/Fixtures/notify.html 8765 >/dev/null 2>&1 &"
+# Last time's windows would come back instead of a new one.
+shell "/System/Applications/Browser.app/Browser -RestoreSession NO >/dev/null 2>&1 &"
+wait 5s
+target application "Browser"
+wait until window "New Tab" timeout 30s
+
+select menu "File/Open Location…"
+type "http://127.0.0.1:8765/"
+press key "Return"
+wait until window "Notifications not asked" timeout 20s
+# WebKit asks only after the user did something on the page; the page is
+# one big button, under the address field.
+hover textfield "http://127.0.0.1:8765/"
+shell "xdotool mousemove_relative 0 200 sleep 0.3 mousedown 1 sleep 0.2 mouseup 1"
+wait until text contains "to show notifications?" timeout 20s
+click button "Allow"
+wait until window "Notifications granted" timeout 10s
+
+# Remembered: the page loaded again is not asked about.
+select menu "View/Reload"
+wait until window "Notifications not asked" timeout 20s
+hover textfield "http://127.0.0.1:8765/"
+shell "xdotool mousemove_relative 0 200 sleep 0.3 mousedown 1 sleep 0.2 mouseup 1"
+wait until window "Notifications granted" timeout 10s
+assert not exists button "Don't Allow"
+
+# Back to Ask from the site's sheet, so the test leaves no answer behind.
+click button "Not secure"
+wait until window "127.0.0.1" timeout 10s
+hover popup "Allow" in window "127.0.0.1"
+shell "xdotool mousedown 1 sleep 0.6 mousemove_relative -- 0 -12 sleep 0.2 mousemove_relative -- 0 -10 sleep 0.4 mouseup 1"
+wait until not exists popup "Allow" in window "127.0.0.1" timeout 5s
+click button "Done" in window "127.0.0.1"
+
+select menu "Browser/Quit Browser"
+wait until not exists application "Browser" timeout 20s
+shell "pkill -f Fixtures/serve.sh"

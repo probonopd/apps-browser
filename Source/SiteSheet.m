@@ -9,6 +9,7 @@
 #import "CookieList.h"
 #import "WebsitesWindow.h"
 #import "ConnectionSecurity.h"
+#import "Permissions.h"
 #import "AppearanceMetrics.h"
 #import <WebKit/WebKit.h>
 
@@ -80,6 +81,10 @@ static NSButton *button(NSString *title, id target, SEL action)
 {
     CGFloat w = 480.0, m = METRICS_CONTENT_SIDE_MARGIN, inner = w - 2 * m;
     CGFloat listH = 140.0, y;
+    NSArray *permissions = PMPermissions();
+    CGFloat rowH = METRICS_TEXT_INPUT_FIELD_HEIGHT, rowGap = METRICS_SPACE_8;
+    CGFloat labelW = 110.0, popupW = 120.0;
+    NSUInteger i;
     NSTextField *summary = label(CSSummary(view), inner, METRICS_FONT_SYSTEM_REGULAR_13);
     NSTextField *note = label(@"Its cookies, storage and cache are removed 30 seconds after you "
                               @"leave it, and when Browser quits. Cookies you keep stay.",
@@ -95,6 +100,7 @@ static NSButton *button(NSString *title, id target, SEL action)
               + (certificate ? METRICS_BUTTON_VERT_INTERSPACE / 2 + METRICS_BUTTON_HEIGHT : 0)
               + METRICS_BUTTON_VERT_INTERSPACE + METRICS_TEXT_INPUT_FIELD_HEIGHT
               + NSHeight([note frame]) + METRICS_BUTTON_VERT_INTERSPACE
+              + [permissions count] * (rowH + rowGap) - rowGap + METRICS_BUTTON_VERT_INTERSPACE
               + NSHeight([heading frame]) + 4 + listH
               + METRICS_BUTTON_VERT_INTERSPACE + METRICS_BUTTON_HEIGHT + METRICS_CONTENT_BOTTOM_MARGIN;
     NSView *cv;
@@ -131,6 +137,19 @@ static NSButton *button(NSString *title, id target, SEL action)
     [note setFrameOrigin:NSMakePoint(m + 20, y)];
     [note setTextColor:[NSColor darkGrayColor]];
     [cv addSubview:note];
+
+    y -= METRICS_BUTTON_VERT_INTERSPACE - rowGap;
+    for (i = 0; i < [permissions count]; i++) {
+        WebPermissions p = [[permissions objectAtIndex:i] unsignedIntegerValue];
+        NSTextField *name = label([PMNameOfPermission(p) stringByAppendingString:@":"], labelW,
+                                  METRICS_FONT_SYSTEM_REGULAR_13);
+        y -= rowGap + rowH;
+        [name setAlignment:NSRightTextAlignment];
+        [name setFrameOrigin:NSMakePoint(m, y + (rowH - NSHeight([name frame])) / 2)];
+        [cv addSubview:name];
+        [cv addSubview:PMDecisionButton(site, p, NSMakeRect(m + labelW + METRICS_SPACE_8, y,
+                                                            popupW, rowH))];
+    }
 
     y -= METRICS_BUTTON_VERT_INTERSPACE + NSHeight([heading frame]);
     [heading setFrameOrigin:NSMakePoint(m, y)];
