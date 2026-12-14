@@ -78,6 +78,11 @@ static void addDeveloperMenu(NSMenu *view)
                                                     keyEquivalent:@"i"];
 
     [tools setKeyEquivalentModifierMask:NSCommandKeyMask | NSAlternateKeyMask];
+    [developer addItem:[NSMenuItem separatorItem]];
+    [[developer addItemWithTitle:@"Web MIDI Test Page" action:@selector(openTestPage:)
+                   keyEquivalent:@""] setRepresentedObject:@"WebMIDITest"];
+    [[developer addItemWithTitle:@"Web Serial Test Page" action:@selector(openTestPage:)
+                   keyEquivalent:@""] setRepresentedObject:@"WebSerialTest"];
 }
 
 /* Full screen and Developer Tools also answer to F11 and F12, as in Chrome
@@ -271,6 +276,30 @@ static NSMenu *buildWebAppMenu(void)
     }
     WIFindInspector([view mainFrameURL], [view mainFrameTitle],
                     self, @selector(openInspector:));
+}
+/* Web MIDI and Web Serial are only for secure pages, and a page from
+   localhost is one: the bundled test pages are shown as if they came from
+   there, so no server has to run to try them. */
+- (void)openTestPage:(id)s
+{
+    NSString *name = [s representedObject];
+    NSString *path = [[NSBundle mainBundle] pathForResource:name ofType:@"html"];
+    NSString *html = path ? [NSString stringWithContentsOfFile:path encoding:NSUTF8StringEncoding
+                                                         error:NULL] : nil;
+    BrowserTab *tab;
+
+    if (!html) {
+        NSRunAlertPanel(@"Test Page", @"%@.html is missing from Browser's resources.",
+                        @"OK", nil, nil, name);
+        return;
+    }
+    tab = [[self _controller] newTabReturningTab];
+    if (!tab) {
+        NSBeep();
+        return;
+    }
+    [[tab webView] loadHTMLString:html
+                          baseURL:[NSString stringWithFormat:@"http://localhost/%@.html", name]];
 }
 - (void)toggleFullScreen:(id)s
 {

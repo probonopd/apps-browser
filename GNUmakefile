@@ -103,7 +103,8 @@ Browser_LIBRARIES_DEPEND_UPON += -lgnustep-gui -lgnustep-base
 # Application icon: one TIFF holding 48, 64, 128 and 256 pixel versions.
 Browser_APPLICATION_ICON = Browser.tiff
 Browser_RESOURCE_FILES = Resources/Browser.tiff Resources/Browser.help \
-	Resources/PageBridge.js Resources/WebMIDIPage.js Resources/WebSerialPage.js
+	Resources/PageBridge.js Resources/WebMIDIPage.js Resources/WebSerialPage.js \
+	Resources/WebMIDITest.html Resources/WebSerialTest.html
 
 include $(GNUSTEP_MAKEFILES)/application.make
 

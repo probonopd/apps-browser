@@ -1,0 +1,290 @@
+<!DOCTYPE html>
+<!--
+  Copyright (c) 2026 Simon Peter
+
+  SPDX-License-Identifier: BSD-2-Clause
+
+  Browser's page for trying Web MIDI by hand (View > Developer > Web MIDI
+  Test Page): lists the ports, sends notes and controllers, and logs what
+  goes in and out.
+-->
+<html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Web MIDI Test</title>
+<style>
+:root { --fg:#222; --bg:#fafafa; --box:#fff; --line:#ccc; --dim:#777; --in:#06c; --out:#a40; --bad:#c00; }
+@media (prefers-color-scheme: dark) {
+  :root { --fg:#ddd; --bg:#1e1e1e; --box:#2a2a2a; --line:#444; --dim:#999; --in:#6af; --out:#e94; --bad:#f66; }
+}
+* { box-sizing:border-box; }
+body { font:13px/1.4 sans-serif; color:var(--fg); background:var(--bg); margin:0; padding:16px; }
+h1 { font-size:18px; margin:0 0 12px; }
+h2 { font-size:13px; text-transform:uppercase; letter-spacing:.05em; color:var(--dim); margin:0 0 8px; }
+section { background:var(--box); border:1px solid var(--line); border-radius:6px; padding:12px; margin-bottom:12px; }
+.row { display:flex; flex-wrap:wrap; gap:8px; align-items:center; margin-bottom:8px; }
+.row:last-child { margin-bottom:0; }
+label { display:inline-flex; gap:4px; align-items:center; }
+input[type=number] { width:4.5em; }
+input[type=text] { flex:1; min-width:12em; font-family:monospace; }
+button { padding:3px 10px; }
+table { border-collapse:collapse; width:100%; }
+td, th { text-align:left; padding:2px 8px 2px 0; border-bottom:1px solid var(--line); }
+th { color:var(--dim); font-weight:normal; }
+#status { font-weight:bold; }
+.bad { color:var(--bad); }
+#keys { display:flex; user-select:none; height:70px; }
+#keys div { flex:1; border:1px solid var(--line); background:#fff; color:#888; display:flex; align-items:flex-end;
+            justify-content:center; font-size:10px; cursor:pointer; }
+#keys div.black { background:#333; color:#aaa; }
+#keys div.down { background:var(--out); color:#fff; }
+#log { font:12px/1.35 monospace; height:260px; overflow:auto; white-space:pre; border:1px solid var(--line);
+       padding:6px; background:var(--bg); }
+.in { color:var(--in); } .out { color:var(--out); } .note { color:var(--dim); }
+.columns { display:grid; grid-template-columns:1fr 1fr; gap:12px; }
+@media (max-width:700px) { .columns { grid-template-columns:1fr; } }
+</style></head>
+<body>
+<h1>Web MIDI Test</h1>
+
+<section>
+  <h2>Access</h2>
+  <div class="row">
+    <button id="request">Request MIDI Access</button>
+    <label><input type="checkbox" id="sysex"> with SysEx</label>
+    <span id="status">Not requested.</span>
+  </div>
+</section>
+
+<div class="columns">
+  <section>
+    <h2>Inputs</h2>
+    <table><thead><tr><th>Name</th><th>Maker</th><th>State</th><th>Connection</th></tr></thead>
+      <tbody id="inputs"><tr><td colspan="4" class="note">none</td></tr></tbody></table>
+  </section>
+  <section>
+    <h2>Outputs</h2>
+    <table><thead><tr><th>Name</th><th>Maker</th><th>State</th><th>Connection</th></tr></thead>
+      <tbody id="outputs"><tr><td colspan="4" class="note">none</td></tr></tbody></table>
+  </section>
+</div>
+
+<section>
+  <h2>Send</h2>
+  <div class="row">
+    <label>Output <select id="output"></select></label>
+    <label>Channel <input type="number" id="channel" min="1" max="16" value="1"></label>
+    <label>Velocity <input type="number" id="velocity" min="1" max="127" value="100"></label>
+    <label>Octave <input type="number" id="octave" min="0" max="8" value="4"></label>
+  </div>
+  <div id="keys"></div>
+  <div class="row" style="margin-top:8px">
+    <label>Controller <input type="number" id="cc" min="0" max="127" value="1"></label>
+    <label>Value <input type="range" id="ccValue" min="0" max="127" value="0"></label>
+    <label>Program <input type="number" id="program" min="1" max="128" value="1"></label>
+    <button id="sendProgram">Program Change</button>
+    <button id="allOff">All Notes Off</button>
+  </div>
+  <div class="row">
+    <label style="flex:1">Bytes (hex) <input type="text" id="raw" placeholder="90 3C 64"></label>
+    <button id="sendRaw">Send</button>
+    <button id="identity" title="Universal identity request; needs SysEx">Identity Request</button>
+  </div>
+</section>
+
+<section>
+  <h2>Log</h2>
+  <div class="row">
+    <label><input type="checkbox" id="hideRealtime" checked> hide clock and active sensing</label>
+    <label><input type="checkbox" id="follow" checked> follow</label>
+    <button id="clear">Clear</button>
+    <span class="note" id="counts">in 0 &middot; out 0</span>
+  </div>
+  <div id="log"></div>
+</section>
+
+<script>
+'use strict';
+var access = null, countIn = 0, countOut = 0;
+var $ = function (id) { return document.getElementById(id); };
+var NAMES = ['C', 'C#', 'D', 'D#', 'E', 'F', 'F#', 'G', 'G#', 'A', 'A#', 'B'];
+
+function hex(bytes) {
+    return Array.prototype.map.call(bytes, function (b) { return (b < 16 ? '0' : '') + b.toString(16).toUpperCase(); }).join(' ');
+}
+
+function noteName(n) { return NAMES[n % 12] + (Math.floor(n / 12) - 1); }
+
+/* What a message means, so the log can be read without a MIDI table. */
+function describe(d) {
+    var s = d[0], ch = (s & 15) + 1;
+    switch (s & 0xF0) {
+    case 0x80: return 'note off ' + noteName(d[1]) + ' vel ' + d[2] + ' ch ' + ch;
+    case 0x90: return (d[2] ? 'note on ' : 'note off ') + noteName(d[1]) + ' vel ' + d[2] + ' ch ' + ch;
+    case 0xA0: return 'poly pressure ' + noteName(d[1]) + ' ' + d[2] + ' ch ' + ch;
+    case 0xB0: return 'control ' + d[1] + ' = ' + d[2] + ' ch ' + ch;
+    case 0xC0: return 'program ' + (d[1] + 1) + ' ch ' + ch;
+    case 0xD0: return 'channel pressure ' + d[1] + ' ch ' + ch;
+    case 0xE0: return 'pitch bend ' + (((d[2] << 7) | d[1]) - 8192) + ' ch ' + ch;
+    }
+    switch (s) {
+    case 0xF0: return 'sysex, ' + d.length + ' bytes';
+    case 0xF8: return 'clock';
+    case 0xFA: return 'start';
+    case 0xFB: return 'continue';
+    case 0xFC: return 'stop';
+    case 0xFE: return 'active sensing';
+    case 0xFF: return 'reset';
+    }
+    return '';
+}
+
+function log(kind, text) {
+    var line = document.createElement('div');
+    var t = new Date();
+    line.className = kind;
+    line.textContent = t.toTimeString().slice(0, 8) + '.' + String(t.getMilliseconds()).padStart(3, '0') + '  ' + text;
+    $('log').appendChild(line);
+    while ($('log').childNodes.length > 2000) {
+        $('log').removeChild($('log').firstChild);
+    }
+    if ($('follow').checked) {
+        $('log').scrollTop = $('log').scrollHeight;
+    }
+    $('counts').textContent = 'in ' + countIn + ' · out ' + countOut;
+}
+
+function realtime(d) { return d.length === 1 && (d[0] === 0xF8 || d[0] === 0xFE); }
+
+function onMessage(event) {
+    var d = event.data;
+    countIn++;
+    if ($('hideRealtime').checked && realtime(d)) {
+        return;
+    }
+    log('in', '← ' + event.target.name + '  ' + hex(d) + '  ' + describe(d));
+}
+
+function fill(tbody, ports) {
+    tbody.innerHTML = '';
+    if (!ports.size) {
+        tbody.innerHTML = '<tr><td colspan="4" class="note">none</td></tr>';
+        return;
+    }
+    ports.forEach(function (p) {
+        var tr = document.createElement('tr');
+        [p.name, p.manufacturer || '', p.state, p.connection].forEach(function (v) {
+            var td = document.createElement('td');
+            td.textContent = v;
+            tr.appendChild(td);
+        });
+        tbody.appendChild(tr);
+    });
+}
+
+function refresh() {
+    var chosen = $('output').value;
+    fill($('inputs'), access.inputs);
+    fill($('outputs'), access.outputs);
+    $('output').innerHTML = '';
+    access.outputs.forEach(function (p) {
+        var o = document.createElement('option');
+        o.value = p.id;
+        o.textContent = p.name;
+        $('output').appendChild(o);
+    });
+    if (chosen) {
+        $('output').value = chosen;
+    }
+    /* Listening opens an input; every input is listened to. */
+    access.inputs.forEach(function (p) { p.onmidimessage = onMessage; });
+}
+
+$('request').onclick = function () {
+    $('status').textContent = 'Asking…';
+    $('status').className = '';
+    navigator.requestMIDIAccess({ sysex: $('sysex').checked }).then(function (a) {
+        access = a;
+        $('status').textContent = 'Granted' + (a.sysexEnabled ? ', with SysEx.' : '.');
+        a.onstatechange = function (e) {
+            log('note', e.port.type + ' ' + e.port.name + ': ' + e.port.state + ', ' + e.port.connection);
+            refresh();
+        };
+        refresh();
+    }, function (e) {
+        $('status').textContent = e.name + ': ' + e.message;
+        $('status').className = 'bad';
+    });
+};
+
+function send(bytes) {
+    var port = access && access.outputs.get($('output').value);
+    if (!port) {
+        log('bad', 'No output chosen.');
+        return;
+    }
+    try {
+        port.send(bytes);
+        countOut++;
+        log('out', '→ ' + port.name + '  ' + hex(bytes) + '  ' + describe(bytes));
+    } catch (e) {
+        log('bad', 'send failed: ' + e.name + ': ' + e.message);
+    }
+}
+
+function channel() { return Math.max(1, Math.min(16, +$('channel').value || 1)) - 1; }
+
+/* Two octaves of keys, from C of the chosen octave. */
+(function () {
+    var black = [1, 3, 6, 8, 10];
+    for (var i = 0; i < 25; i++) {
+        var k = document.createElement('div');
+        k.dataset.offset = i;
+        if (black.indexOf(i % 12) >= 0) {
+            k.className = 'black';
+        }
+        $('keys').appendChild(k);
+    }
+    function label() {
+        Array.prototype.forEach.call($('keys').children, function (k) {
+            k.textContent = k.className.indexOf('black') < 0 ? noteName(note(k)) : '';
+        });
+    }
+    function note(k) { return Math.min(127, (+$('octave').value + 1) * 12 + +k.dataset.offset); }
+    function up(k) {
+        if (k.classList.contains('down')) {
+            k.classList.remove('down');
+            send([0x80 | channel(), note(k), 0]);
+        }
+    }
+    $('keys').onmousedown = function (e) {
+        if (e.target.parentNode !== $('keys')) {
+            return;
+        }
+        e.target.classList.add('down');
+        send([0x90 | channel(), note(e.target), Math.max(1, Math.min(127, +$('velocity').value || 100))]);
+    };
+    $('keys').onmouseup = function (e) { if (e.target.parentNode === $('keys')) { up(e.target); } };
+    $('keys').onmouseout = function (e) { if (e.target.parentNode === $('keys')) { up(e.target); } };
+    $('octave').onchange = label;
+    label();
+})();
+
+$('ccValue').oninput = function () { send([0xB0 | channel(), +$('cc').value & 127, +$('ccValue').value]); };
+$('sendProgram').onclick = function () { send([0xC0 | channel(), (+$('program').value - 1) & 127]); };
+$('allOff').onclick = function () { send([0xB0 | channel(), 123, 0]); };
+$('sendRaw').onclick = function () {
+    var text = $('raw').value.trim();
+    var bytes = text ? text.split(/[\s,]+/).map(function (h) { return parseInt(h, 16); }) : [];
+    if (!bytes.length || bytes.some(isNaN)) {
+        log('bad', 'Not hex bytes: ' + text);
+        return;
+    }
+    send(bytes);
+};
+$('raw').onkeydown = function (e) { if (e.key === 'Enter') { $('sendRaw').onclick(); } };
+$('identity').onclick = function () { send([0xF0, 0x7E, 0x7F, 0x06, 0x01, 0xF7]); };
+$('clear').onclick = function () { $('log').innerHTML = ''; countIn = countOut = 0; log('note', 'Cleared.'); };
+log('note', navigator.requestMIDIAccess ? 'Web MIDI is available. Request access to begin.'
+                                        : 'This browser has no Web MIDI.');
+</script>
+</body></html>
