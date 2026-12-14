@@ -28,6 +28,8 @@ wait until window "127.0.0.1" timeout 10s
 assert text contains "This page is using your camera."
 click button "Stop" in window "127.0.0.1"
 wait until window "Camera stopped" timeout 10s
+# The page hears of the stop before Browser hears that capture ended.
+wait 2s
 
 # Back to Ask, so the test leaves no answer behind.
 click button "Not secure"
