@@ -1,0 +1,11 @@
+<!DOCTYPE html>
+<html><head><meta charset="utf-8"><title>Storage access not asked</title></head>
+<body style="margin:0">
+<!-- A frame from another site fills the page. -->
+<iframe src="http://localhost:8774/" style="border:0;width:100vw;height:100vh"></iframe>
+<script>
+window.addEventListener("message", function (e) {
+    document.title = "Storage access " + e.data;
+});
+</script>
+</body></html>

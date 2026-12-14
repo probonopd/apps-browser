@@ -240,4 +240,36 @@ static NSString *whatIsAsked(WebPermissions permissions)
                         contextInfo:NULL];
 }
 
+
+/* WebKit keeps what was allowed, so nothing is stored here; the question is
+   only shown for the tab in front, as the others are. */
+- (void)webView:(WebView *)sender decideStorageAccessForDomain:(NSString *)domain
+         onSite:(NSString *)site decisionListener:(id<WebPermissionDecisionListener>)listener
+{
+    NSWindow *window = [_controller window];
+    PMQuestion *q;
+    NSAlert *alert;
+
+    (void)sender;
+    if ([[_item tabView] selectedTabViewItem] != _item || [window attachedSheet]) {
+        [listener deny];
+        return;
+    }
+    q = [[PMQuestion alloc] init];
+    q->site = [site copy];
+    q->permissions = 0;
+    q->listener = [(id)listener retain];
+    alert = [[NSAlert alloc] init];
+    [alert setMessageText:[NSString stringWithFormat:
+        @"Allow “%@” to use its cookies and website data on “%@”?", domain, site]];
+    [alert setInformativeText:[NSString stringWithFormat:
+        @"This lets it sign you in or remember you here, as a sign-in box from another site "
+        @"needs to. It also lets “%@” see that you use “%@”.", domain, site]];
+    [alert addButtonWithTitle:@"Allow"];
+    [alert addButtonWithTitle:@"Don't Allow"];
+    [alert beginSheetModalForWindow:window modalDelegate:q
+                     didEndSelector:@selector(alertDidEnd:returnCode:contextInfo:)
+                        contextInfo:NULL];
+}
+
 @end

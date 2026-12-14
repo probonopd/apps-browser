@@ -1,0 +1,31 @@
+#!/usr/bin/env run_uitest
+# Browser: with cross-site tracking prevented, a frame from another site
+# asking for its cookies (document.requestStorageAccess) is asked about,
+# and gets them once allowed.
+#
+# Run with: run_uitest Tests/storage-access.uitest (Browser installed in SYSTEM)
+
+shell "${testdir}/Fixtures/serve.sh ${testdir}/Fixtures/storage-access.html 8773 >/dev/null 2>&1 &"
+shell "${testdir}/Fixtures/serve.sh ${testdir}/Fixtures/storage-access-frame.html 8774 >/dev/null 2>&1 &"
+# WebKit asks only for a site the user has used directly: visit it first.
+shell "/System/Applications/Browser.app/Browser -RestoreSession NO http://localhost:8774/ >/dev/null 2>&1 &"
+wait 5s
+target application "Browser"
+wait until window "Frame site" timeout 30s
+hover textfield "http://localhost:8774/"
+shell "xdotool mousemove_relative 0 200 sleep 0.3 mousedown 1 sleep 0.2 mouseup 1"
+wait until window "Frame site visited" timeout 10s
+
+select menu "File/Open Location…"
+shell "sleep 0.3; xdotool type --delay 1 'http://127.0.0.1:8773/'"
+press key "Return"
+wait until window "Storage access not asked" timeout 20s
+hover textfield "http://127.0.0.1:8773/"
+shell "xdotool mousemove_relative 0 200 sleep 0.3 mousedown 1 sleep 0.2 mouseup 1"
+wait until text contains "to use its cookies and website data" timeout 15s
+click button "Allow"
+wait until window "Storage access granted" timeout 10s
+
+select menu "Browser/Quit Browser"
+wait until not exists application "Browser" timeout 20s
+shell "pkill -f Fixtures/serve.sh"
