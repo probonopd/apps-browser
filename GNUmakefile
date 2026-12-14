@@ -43,7 +43,11 @@ Browser_OBJC_FILES = \
 	Source/CookieList.m \
 	Source/SiteSheet.m \
 	Source/WebsitesWindow.m \
-	Source/TrackingCodes.m
+	Source/TrackingCodes.m \
+	Source/WebMIDI.m
+Browser_C_FILES = \
+	Source/WebMIDIBytes.c \
+	Source/WebMIDIPorts.c
 
 # Builds against WebKit.framework installed in /System/Library/Frameworks.
 # Without it, the prebuilt release of nextbsd/WebKit and the libraries it needs
@@ -66,6 +70,16 @@ endif
 ADDITIONAL_GUI_LIBS += -lWebKit
 # History.db (BookmarksHistory.h): the base system's SQLite.
 ADDITIONAL_GUI_LIBS += -lsqlite3
+# Web MIDI's backend (Source/WebMIDIPorts.h): the ALSA sequencer on Linux,
+# sndio on OpenBSD; the raw device nodes of the other BSDs need no library.
+WEBMIDI_OS := $(shell uname -s)
+ifeq ($(WEBMIDI_OS),Linux)
+ADDITIONAL_GUI_LIBS += -lasound
+endif
+ifeq ($(WEBMIDI_OS),OpenBSD)
+ADDITIONAL_GUI_LIBS += -lsndio
+endif
+ADDITIONAL_CFLAGS += -Wall
 # Xlib, to ask the window manager for full screen (Source/FullScreen.h)
 ADDITIONAL_INCLUDE_DIRS += $(shell pkg-config --cflags x11)
 ADDITIONAL_GUI_LIBS += $(shell pkg-config --libs x11)
@@ -75,7 +89,8 @@ Browser_LIBRARIES_DEPEND_UPON += -lgnustep-gui -lgnustep-base
 
 # Application icon: one TIFF holding 48, 64, 128 and 256 pixel versions.
 Browser_APPLICATION_ICON = Browser.tiff
-Browser_RESOURCE_FILES = Resources/Browser.tiff Resources/Browser.help
+Browser_RESOURCE_FILES = Resources/Browser.tiff Resources/Browser.help \
+	Resources/WebMIDIPage.js Resources/WebMIDIBridge.js
 
 include $(GNUSTEP_MAKEFILES)/application.make
 

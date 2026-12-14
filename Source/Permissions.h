@@ -4,7 +4,8 @@
  * SPDX-License-Identifier: BSD-2-Clause
  */
 
-/* What each site may use: the camera, the microphone, notifications.
+/* What each site may use: the camera, the microphone, notifications, MIDI
+ * devices (Web MIDI, WebMIDI.h) and their system exclusive messages.
  * Browser asks the first time a site wants one and remembers the answer;
  * the site's sheet (the lock) changes it. */
 #import <AppKit/AppKit.h>

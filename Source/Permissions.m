@@ -18,6 +18,8 @@ NSArray *PMPermissions(void)
     return [NSArray arrayWithObjects:[NSNumber numberWithUnsignedInteger:WebPermissionCamera],
                                      [NSNumber numberWithUnsignedInteger:WebPermissionMicrophone],
                                      [NSNumber numberWithUnsignedInteger:WebPermissionNotifications],
+                                     [NSNumber numberWithUnsignedInteger:WebPermissionMIDI],
+                                     [NSNumber numberWithUnsignedInteger:WebPermissionMIDISysEx],
                                      nil];
 }
 
@@ -30,6 +32,10 @@ NSString *PMNameOfPermission(WebPermissions permission)
         return @"Microphone";
     case WebPermissionNotifications:
         return @"Notifications";
+    case WebPermissionMIDI:
+        return @"MIDI";
+    case WebPermissionMIDISysEx:
+        return @"MIDI SysEx";
     }
     [NSException raise:NSInvalidArgumentException format:@"no permission %lu",
                        (unsigned long)permission];
@@ -120,6 +126,14 @@ static NSString *whatIsAsked(WebPermissions permissions)
     }
     if (permissions & WebPermissionMicrophone) {
         return @"use your microphone";
+    }
+    /* System exclusive messages can rewrite a device's settings and
+       firmware: say so. */
+    if (permissions & WebPermissionMIDISysEx) {
+        return @"use your MIDI devices, including changing their settings";
+    }
+    if (permissions & WebPermissionMIDI) {
+        return @"use your MIDI devices";
     }
     return @"show notifications";
 }

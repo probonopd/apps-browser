@@ -58,7 +58,7 @@ get nextbsd-webkit-support "nextbsd-webkit-support-$arch.tar.gz"
 # Browser was written against: it is a thin layer over libWPEWebKit, and
 # Browser needs more of it than the release has. WebKit itself is not built.
 wrapper_repo=probonopd/WebKit
-wrapper_commit=f9b354283ebae182f6c334d956ce7b705510d328
+wrapper_commit=051a5371293eb4e06c78928a9d8b800a777315e3
 wrapper_dir=Source/WebKit/UIProcess/API/wpe/gnustep
 wrapper_files="GSWebBackForwardList.h GSWebBackForwardList.m GSWebBackForwardListInternal.h
 GSWebCertificate.h GSWebCertificate.m GSWebCertificateInternal.h
@@ -68,6 +68,7 @@ GSWebDownload.h GSWebDownload.m GSWebDownloadInternal.h
 GSWebFrame.h GSWebFrame.m GSWebFrameInternal.h
 GSWebNotification.h GSWebNotification.m
 GSWebPreferences.h GSWebPreferences.m GSWebRunLoop.h GSWebRunLoop.m
+GSWebUserContent.h GSWebUserContent.m GSWebUserContentInternal.h
 WebKitGNUstep.h WebView.h WebView.m"
 wrapper_src=$download/wrapper-$wrapper_commit
 for f in $wrapper_files; do
@@ -115,7 +116,7 @@ for h in WebView.h WebKitGNUstep.h; do
 	cp -p "$wrapper_src/$h" "$fw/Headers/"
 done
 cp -p "$wrapper_src/WebKitGNUstep.h" "$fw/Headers/WebKit.h"
-for h in DataSource DataStore Download Frame Preferences BackForwardList Certificate; do
+for h in DataSource DataStore Download Frame Preferences BackForwardList Certificate UserContent; do
 	cp -p "$wrapper_src/GSWeb$h.h" "$fw/Headers/Web$h.h"
 done
 

@@ -1,0 +1,10 @@
+ADDITIONAL_OBJCFLAGS += -Wall
+
+# The backends' libraries, as for Browser itself (GNUmakefile).
+WEBMIDI_OS := $(shell uname -s)
+ifeq ($(WEBMIDI_OS),Linux)
+t_WebMIDIPorts_TOOL_LIBS += -lasound -lpthread
+endif
+ifeq ($(WEBMIDI_OS),OpenBSD)
+t_WebMIDIPorts_TOOL_LIBS += -lsndio -lpthread
+endif

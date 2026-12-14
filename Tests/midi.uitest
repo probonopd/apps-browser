@@ -1,0 +1,36 @@
+#!/usr/bin/env run_uitest
+# Browser: a page asking for MIDI is asked about, gets MIDI access once
+# allowed, and the site's sheet changes the answer. Expects no MIDI device
+# plugged in, as on the test machine.
+#
+# Run with: run_uitest Tests/midi.uitest (Browser installed in SYSTEM)
+
+shell "${testdir}/Fixtures/serve.sh ${testdir}/Fixtures/midi.html 8767 >/dev/null 2>&1 &"
+# Last time's windows would come back instead of a new one.
+shell "/System/Applications/Browser.app/Browser -RestoreSession NO >/dev/null 2>&1 &"
+wait 5s
+target application "Browser"
+wait until window "New Tab" timeout 30s
+
+select menu "File/Open Location…"
+type "http://127.0.0.1:8767/"
+press key "Return"
+wait until window "MIDI not asked" timeout 20s
+# The page is one big button, under the address field.
+hover textfield "http://127.0.0.1:8767/"
+shell "xdotool mousemove_relative 0 200 sleep 0.3 mousedown 1 sleep 0.2 mouseup 1"
+wait until text contains "to use your MIDI devices?" timeout 20s
+click button "Allow"
+wait until window "MIDI 0 in 0 out" timeout 15s
+
+# Back to Ask, so the test leaves no answer behind.
+click button "Not secure"
+wait until window "127.0.0.1" timeout 10s
+hover popup "Allow" in window "127.0.0.1"
+shell "xdotool mousedown 1 sleep 0.6 mousemove_relative -- 0 -12 sleep 0.2 mousemove_relative -- 0 -10 sleep 0.4 mouseup 1"
+wait until not exists popup "Allow" in window "127.0.0.1" timeout 5s
+click button "Done" in window "127.0.0.1"
+
+select menu "Browser/Quit Browser"
+wait until not exists application "Browser" timeout 20s
+shell "pkill -f Fixtures/serve.sh"

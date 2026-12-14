@@ -13,6 +13,7 @@
 #import "ContextMenu.h"
 #import "Downloads.h"
 #import "BookmarksHistory.h"
+#import "WebMIDI.h"
 
 @implementation BrowserTab
 
@@ -30,6 +31,7 @@
     [_webView setUIDelegate:self];
     [_webView setDownloadDelegate:self];
     [_webView setPolicyDelegate:self];
+    WMEnableWebMIDI(_webView);
 
     _item = [[NSTabViewItem alloc] initWithIdentifier:self];
     [_item setLabel:_title];

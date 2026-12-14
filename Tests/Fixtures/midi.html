@@ -1,0 +1,14 @@
+<!DOCTYPE html>
+<html><head><meta charset="utf-8"><title>MIDI not asked</title></head>
+<body style="margin:0">
+<button id="ask" style="width:100vw;height:100vh;font-size:24px">Use MIDI</button>
+<script>
+document.getElementById("ask").onclick = function () {
+    navigator.requestMIDIAccess().then(function (access) {
+        document.title = "MIDI " + access.inputs.size + " in " + access.outputs.size + " out";
+    }, function (error) {
+        document.title = "MIDI refused: " + error.name;
+    });
+};
+</script>
+</body></html>
