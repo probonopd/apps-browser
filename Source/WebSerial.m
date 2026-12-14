@@ -1047,6 +1047,22 @@ static const char *string(NSDictionary *d, NSString *key)
     }];
 }
 
+- (void)taken:(NSDictionary *)body session:(WSSession *)s reply:(id<WebScriptMessageReply>)reply
+{
+    WSOpenPort *o = [self openPortOf:body session:s reply:reply];
+    id length = [body objectForKey:@"length"];
+
+    if (!o) {
+        return;
+    }
+    if (![length isKindOfClass:[NSNumber class]] || [length doubleValue] < 0) {
+        [reply replyWithErrorMessage:PBErrorString(@"TypeError", @"no length taken")];
+        return;
+    }
+    WSPortTaken(o->port, (size_t)[length unsignedLongValue]);
+    [reply replyWithObject:nil];
+}
+
 - (void)write:(NSDictionary *)body session:(WSSession *)s reply:(id<WebScriptMessageReply>)reply
 {
     WSOpenPort *o = [self openPortOf:body session:s reply:reply];
@@ -1255,6 +1271,8 @@ static const char *string(NSDictionary *d, NSString *key)
         [self open:body session:s reply:reply];
     } else if ([op isEqualToString:@"write"]) {
         [self write:body session:s reply:reply];
+    } else if ([op isEqualToString:@"taken"]) {
+        [self taken:body session:s reply:reply];
     } else if ([op isEqualToString:@"drain"]) {
         [self drain:body session:s reply:reply];
     } else if ([op isEqualToString:@"setSignals"]) {

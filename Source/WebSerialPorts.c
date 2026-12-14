@@ -421,6 +421,11 @@ struct WSPort {
     int drainWanted;
     int stopping;
     int failed;
+    /* Bytes handed to the page that it has not taken yet; no more are read
+       while they fill bufferSize, so a page reading slowly holds the device
+       back (in the system's buffer and by flow control) instead of losing
+       what it sends, as the specification has it. */
+    size_t unread, bufferSize;
     WSPortSink sink;
     void *context;
 };
@@ -547,9 +552,11 @@ static void *runPort(void *arg)
     for (;;) {
         struct pollfd fds[2];
         int stop, writing, drain;
+        size_t room;
 
         pthread_mutex_lock(&p->lock);
         stop = p->stopping;
+        room = p->unread < p->bufferSize ? p->bufferSize - p->unread : 0;
         writing = p->outDone < p->outLength;
         drain = p->drainWanted;
         pthread_mutex_unlock(&p->lock);
@@ -569,7 +576,7 @@ static void *runPort(void *arg)
             continue;
         }
         fds[0].fd = p->fd;
-        fds[0].events = POLLIN | (writing ? POLLOUT : 0);
+        fds[0].events = (room ? POLLIN : 0) | (writing ? POLLOUT : 0);
         fds[0].revents = 0;
         fds[1].fd = p->wake[0];
         fds[1].events = POLLIN;
@@ -591,9 +598,12 @@ static void *runPort(void *arg)
             fail(p, "The device has been lost.");
             return NULL;
         }
-        if (fds[0].revents & (POLLIN | POLLHUP)) {
-            ssize_t n = read(p->fd, buffer, sizeof buffer);
+        if (room && (fds[0].revents & (POLLIN | POLLHUP))) {
+            ssize_t n = read(p->fd, buffer, room < sizeof buffer ? room : sizeof buffer);
             if (n > 0) {
+                pthread_mutex_lock(&p->lock);
+                p->unread += (size_t)n;
+                pthread_mutex_unlock(&p->lock);
                 p->sink(p->context, WSEventData, buffer, (size_t)n);
             } else if (n == 0 || (errno != EAGAIN && errno != EINTR)
                        || (fds[0].revents & POLLHUP)) {
@@ -671,6 +681,7 @@ WSPort *WSPortOpenDescriptor(int fd, const WSOptions *options, WSPortSink sink, 
         return NULL;
     }
     p->fd = fd;
+    p->bufferSize = options->bufferSize;
     p->sink = sink;
     p->context = context;
     if (pipe(p->wake) != 0) {
@@ -719,6 +730,14 @@ static void nudge(WSPort *p)
 
     /* A full pipe already wakes the thread. */
     (void)write(p->wake[1], &b, 1);
+}
+
+void WSPortTaken(WSPort *p, size_t length)
+{
+    pthread_mutex_lock(&p->lock);
+    p->unread = length < p->unread ? p->unread - length : 0;
+    pthread_mutex_unlock(&p->lock);
+    nudge(p);
 }
 
 int WSPortWrite(WSPort *p, const uint8_t *bytes, size_t length, char *error, size_t errorSize)

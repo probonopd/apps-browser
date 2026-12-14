@@ -100,6 +100,9 @@ WSPort *WSPortOpen(const char *path, const WSOptions *options, WSPortSink sink, 
  * from then on, also when this fails. */
 WSPort *WSPortOpenDescriptor(int fd, const WSOptions *options, WSPortSink sink, void *context,
                              char *error, size_t errorSize);
+/* The page has taken length of the bytes WSEventData brought: the port
+ * reads on while fewer than the open's bufferSize are waiting for it. */
+void WSPortTaken(WSPort *port, size_t length);
 /* Queues bytes; WSEventWritten once all have gone. One write at a time.
  * 0, or -1 with a message in error. */
 int WSPortWrite(WSPort *port, const uint8_t *bytes, size_t length, char *error, size_t errorSize);

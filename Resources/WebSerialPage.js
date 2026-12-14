@@ -252,6 +252,9 @@
                 var chunk = this.#pending.shift();
                 this.#pendingBytes -= chunk.length;
                 controller.enqueue(chunk);
+                /* Browser reads the device on only as the page takes what
+                   it has, so nothing the device sends is lost. */
+                call('taken', {port: this.#id, length: chunk.length}).catch(function () {});
                 return undefined;
             }
             if (this.#lost) {

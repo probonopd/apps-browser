@@ -229,6 +229,38 @@ int main(void)
     }
     END_SET("a pty as a port")
 
+    START_SET("a page reading slowly")
+    {
+        int master, slave, errnum;
+        char *path;
+        WSPort *port;
+
+        NEED(PASS(openpty(&master, &slave, NULL, NULL, NULL) == 0, "a pty"));
+        path = strdup(ttyname(slave));
+        WSMakeOptions(9600, 8, 1, "none", 8, "none", &o, error, sizeof error);
+        pthread_mutex_lock(&eventsLock);
+        receivedLength = 0;
+        failed = 0;
+        pthread_mutex_unlock(&eventsLock);
+        port = WSPortOpen(path, &o, collect, NULL, &errnum, error, sizeof error);
+        close(slave);
+        NEED(PASS(port != NULL, "opens %s (%s)", path, port ? "ok" : error));
+        PASS(write(master, "abcdefghijklmnopqrst", 20) == 20 && waitFor(NULL, &receivedLength, 8),
+             "the device sends 20 bytes; the first 8 arrive");
+        usleep(300000);
+        PASS(receivedLength == 8, "no more than bufferSize while the page has not taken them (%zu)",
+             receivedLength);
+        WSPortTaken(port, 8);
+        PASS(waitFor(NULL, &receivedLength, 16), "8 taken, 8 more arrive");
+        WSPortTaken(port, 8);
+        PASS(waitFor(NULL, &receivedLength, 20) && memcmp(received, "abcdefghijklmnopqrst", 20) == 0,
+             "and the rest, nothing lost");
+        WSPortClose(port);
+        close(master);
+        free(path);
+    }
+    END_SET("a page reading slowly")
+
     START_SET("framing on a pty")
     {
         int master, slave, errnum;
