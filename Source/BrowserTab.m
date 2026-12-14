@@ -33,6 +33,7 @@
     [_webView setDownloadDelegate:self];
     [_webView setPolicyDelegate:self];
     WMEnableWebMIDI(_webView);
+    PRPreparePages(_webView);
     WSEnableWebSerial(_webView);
 
     _item = [[NSTabViewItem alloc] initWithIdentifier:self];

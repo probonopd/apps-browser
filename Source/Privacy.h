@@ -19,3 +19,8 @@ void PRSetKeepsAutoplayQuiet(BOOL flag);
 /* Hands the settings to WebKit; before the first page, and again after a
  * change. */
 void PRApplyPrivacySettings(void);
+@class WebView;
+/* What a new tab's pages need for these settings: with quiet autoplay, Web
+ * Audio that a page leaves suspended starts on the user's first click or
+ * key (Resources/AudioResume.js). */
+void PRPreparePages(WebView *view);

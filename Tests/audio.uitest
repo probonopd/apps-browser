@@ -1,0 +1,23 @@
+#!/usr/bin/env run_uitest
+# Browser: with videos kept quiet, a page's Web Audio that was set up as the
+# page loaded starts on the user's first click, though the page never
+# resumes it itself. Expects "Keep videos quiet until I play them" on, the
+# default.
+#
+# Run with: run_uitest Tests/audio.uitest (Browser installed in SYSTEM)
+
+shell "/System/Applications/Browser.app/Browser -RestoreSession NO file://${testdir}/Fixtures/audio.html >/dev/null 2>&1 &"
+wait 5s
+target application "Browser"
+# WebKit says "interrupted" where other browsers say "suspended": either way
+# not running before the click.
+wait 8s
+assert not exists window "Audio running"
+
+# The page is one big button, under the address field.
+hover textfield "file://${testdir}/Fixtures/audio.html"
+shell "xdotool mousemove_relative 0 200 sleep 0.3 mousedown 1 sleep 0.2 mouseup 1"
+wait until window "Audio running" timeout 10s
+
+select menu "Browser/Quit Browser"
+wait until not exists application "Browser" timeout 20s

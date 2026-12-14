@@ -71,3 +71,25 @@ void PRApplyPrivacySettings(void)
     [prefs setAutoplayPolicy:PRKeepsAutoplayQuiet() ? WebAutoplayAllowedWithoutSound
                                                     : WebAutoplayAllowed];
 }
+
+void PRPreparePages(WebView *view)
+{
+    NSString *path, *source;
+
+    /* Like the autoplay policy, fixed when the view is made. */
+    if (!PRKeepsAutoplayQuiet()) {
+        return;
+    }
+    path = [[NSBundle mainBundle] pathForResource:@"AudioResume" ofType:@"js"];
+    source = path ? [NSString stringWithContentsOfFile:path encoding:NSUTF8StringEncoding
+                                                  error:NULL] : nil;
+    if (!source) {
+        [NSException raise:NSInternalInconsistencyException
+                    format:@"AudioResume.js is missing from Browser's resources"];
+    }
+    [[view userContentController] addUserScript:
+        [[[WebUserScript alloc] initWithSource:source
+                                 injectionTime:WebUserScriptInjectAtDocumentStart
+                              forMainFrameOnly:NO
+                                     worldName:nil] autorelease]];
+}

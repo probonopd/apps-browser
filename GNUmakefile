@@ -114,7 +114,8 @@ Browser_LIBRARIES_DEPEND_UPON += -lgnustep-gui -lgnustep-base
 Browser_APPLICATION_ICON = Browser.tiff
 Browser_RESOURCE_FILES = Resources/Browser.tiff Resources/Browser.help \
 	Resources/PageBridge.js Resources/WebMIDIPage.js Resources/WebSerialPage.js \
-	Resources/WebMIDITest.html Resources/WebSerialTest.html
+	Resources/WebMIDITest.html Resources/WebSerialTest.html \
+	Resources/AudioResume.js
 
 include $(GNUSTEP_MAKEFILES)/application.make
 
