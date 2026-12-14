@@ -28,9 +28,12 @@
 }
 
 + (BrowserWindowController *)openNewWindowWithURL:(NSString *)url;
+/* Every Browser window's controller, in the order they were opened. */
++ (NSArray *)windowControllers;
 
 - (id)init;
 - (NSWindow *)window;
+- (NSArray *)tabs;   /* BrowserTab, in the order of the tab strip */
 - (void)newTab:(id)sender;
 - (BrowserTab *)newTabReturningTab;   /* the tab, for window.open */
 - (void)closeTab:(id)sender;

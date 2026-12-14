@@ -12,6 +12,7 @@
 #import "ConnectionSecurity.h"
 #import "AppearanceMetrics.h"
 #import "SearchEngines.h"
+#import "Session.h"
 
 #define STATUS_HEIGHT 18.0
 
@@ -71,6 +72,11 @@ static NSMutableArray *sWindows = nil;
     if ([url length])
         [c loadURLString:url];
     return c;
+}
+
++ (NSArray *)windowControllers
+{
+    return sWindows;
 }
 
 - (id)init
@@ -176,6 +182,7 @@ static NSMutableArray *sWindows = nil;
 }
 
 - (NSWindow *)window { return _window; }
+- (NSArray *)tabs { return _tabs; }
 
 - (BrowserTab *)_currentTab
 {
@@ -336,6 +343,7 @@ static NSMutableArray *sWindows = nil;
     BrowserTab *cur = [self _currentTab];
 
     [_tabStrip setNeedsDisplay:YES];
+    BSSessionDidChange();
     if (tab && tab != cur)
         return;  /* background tab: only its label needed updating */
 
@@ -416,6 +424,7 @@ static NSMutableArray *sWindows = nil;
 {
     (void)tv; (void)item;
     BrowserTab *cur = [self _currentTab];
+    [cur loadDeferredURL];
     if (_urlField && cur) {
         NSString *typed = [cur typedAddress];
         NSString *u = typed ? typed : [[cur webView] mainFrameURL];
@@ -437,12 +446,18 @@ static NSMutableArray *sWindows = nil;
 - (void)windowWillClose:(NSNotification *)n
 {
     (void)n;
+    /* Closing the last window ends Browser: the session to come back to is
+       the one with this window in it. */
+    if ([sWindows count] == 1) {
+        BSSessionWillEnd();
+    }
     /* Recently Closed */
     for (BrowserTab *t in _tabs)
         BHTabWillClose([t webView], [t title]);
     /* Its pages end with the window (apps-browser#8). */
     [_tabs makeObjectsPerformSelector:@selector(close)];
     [sWindows removeObject:self];
+    BSSessionDidChange();
     if ([sWindows count] == 0)
         [NSApp terminate:nil];
 }

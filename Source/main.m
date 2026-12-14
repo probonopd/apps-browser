@@ -12,6 +12,7 @@
 #import "WebInspector.h"
 #import "FullScreen.h"
 #import "Preferences.h"
+#import "Session.h"
 
 @interface AppDelegate : NSObject
 { NSString *_startURL; BOOL _headless; NSString *_shotPath; }
@@ -155,12 +156,22 @@ static NSMenu *buildWebAppMenu(void)
 
 - (void)openFirstWindow
 {
-    [BrowserWindowController openNewWindowWithURL:_startURL];
+    if (!_headless && BSRestoreSession()) {
+        /* A page Browser was started for comes on top of last time's. */
+        if (_startURL) {
+            BrowserWindowController *c = [[BrowserWindowController windowControllers] lastObject];
+            [[c newTabReturningTab] loadURLString:_startURL];
+        }
+        return;
+    }
+    [BrowserWindowController openNewWindowWithURL:_startURL ? _startURL
+        : [[NSUserDefaults standardUserDefaults] stringForKey:@"Homepage"]];
     if (_headless)
         [self performSelector:@selector(snapshot) withObject:nil afterDelay:8.0];
 }
 - (BOOL)isHeadless { return _headless; }
 - (void)applicationDidFinishLaunching:(NSNotification *)n { (void)n; }
+- (void)applicationWillTerminate:(NSNotification *)n { (void)n; BSSessionWillEnd(); }
 
 /* Capture the whole window (chrome + page) so we can see the real UI. */
 - (void)snapshot
@@ -273,13 +284,13 @@ int main(int argc, const char **argv)
             url = [NSString stringWithUTF8String:argv[i]];
         }
     }
-    /* The home page is also what the + button and Cmd-T open. */
+    /* The home page is also what the + button and Cmd-T open. Last
+       time's windows come back unless turned off: after a crash they are
+       what is missed most. */
     [[NSUserDefaults standardUserDefaults] registerDefaults:
-        [NSDictionary dictionaryWithObject:@"about:blank"
-                                    forKey:@"Homepage"]];
-    [d setStartURL:url ? url
-                       : WAIsWebApp() ? WAStartURL()
-                       : [[NSUserDefaults standardUserDefaults] stringForKey:@"Homepage"]];
+        [NSDictionary dictionaryWithObjectsAndKeys:@"about:blank", @"Homepage",
+                         [NSNumber numberWithBool:YES], @"RestoreSession", nil]];
+    [d setStartURL:url ? url : WAIsWebApp() ? WAStartURL() : nil];
     if (shot) [d setShotPath:shot];
     /* Pages asking for sans-serif get the classic web face, not Inter,
        the desktop's own font that fontconfig names for sans-serif. The

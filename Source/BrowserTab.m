@@ -117,6 +117,7 @@ static NSString *siteOfOrigin(NSString *origin)
     [_item release];
     [_title release];
     [_typedAddress release];
+    [_deferredURL release];
     [super dealloc];
 }
 
@@ -136,6 +137,8 @@ static NSString *siteOfOrigin(NSString *origin)
 
 - (void)loadURLString:(NSString *)s
 {
+    [_deferredURL release];
+    _deferredURL = nil;
     [_webView setMainFrameURL:s];
 }
 
@@ -152,6 +155,25 @@ static NSString *siteOfOrigin(NSString *origin)
     [_item setLabel:label];
     [[_item tabView] setNeedsDisplay:YES];   /* a tab behind shows it too */
     [_controller tabDidChangeState:self];
+}
+
+- (void)deferLoadOfURLString:(NSString *)url title:(NSString *)title
+{
+    [_deferredURL release];
+    _deferredURL = [url copy];
+    [self _setTitle:title];
+}
+
+- (void)loadDeferredURL
+{
+    if (_deferredURL) {
+        [self loadURLString:[[_deferredURL retain] autorelease]];
+    }
+}
+
+- (NSString *)URLString
+{
+    return _deferredURL ? _deferredURL : [_webView mainFrameURL];
 }
 
 /* nextbsd/nextbsd#800: pressing Return in a form's text field takes WebKit's

@@ -20,6 +20,7 @@
     BrowserWindowController *_controller;  /* unretained */
     NSString               *_typedAddress; /* typed, not yet entered */
     BOOL                    _showingError; /* loading Browser's error page */
+    NSString               *_deferredURL;  /* restored, loads when first shown */
 }
 
 - (id)initWithController:(BrowserWindowController *)controller;
@@ -31,6 +32,13 @@
 - (double)progress;
 - (BOOL)isLoading;
 - (void)loadURLString:(NSString *)s;
+/* A restored tab in the background: shows title and loads url only when
+ * it is first selected, so a session of many tabs does not load them all
+ * at once on a small machine. */
+- (void)deferLoadOfURLString:(NSString *)url title:(NSString *)title;
+- (void)loadDeferredURL;
+/* The page's address, or the one it will load when first shown. */
+- (NSString *)URLString;
 /* What was typed in the address field and not entered, kept while
  * another tab is showing (nextbsd/nextbsd#919); nil for none. */
 - (NSString *)typedAddress;

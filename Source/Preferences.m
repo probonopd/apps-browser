@@ -6,6 +6,7 @@
 
 #import "Preferences.h"
 #import "SearchEngines.h"
+#import "Session.h"
 #import "BrowserWindowController.h"
 #import "BrowserFeatures.h"
 #import "BrowserTab.h"
@@ -21,6 +22,7 @@ static const CGFloat kRowGap = 8.0;
     NSPanel *_panel;
     NSTextField *_homepage;
     NSPopUpButton *_engine;
+    NSButton *_restore;
     CGFloat _y;   /* the top of the next row, from the panel's bottom */
 }
 @end
@@ -59,7 +61,7 @@ static const CGFloat kRowGap = 8.0;
 {
     NSUserDefaults *ud = [NSUserDefaults standardUserDefaults];
     NSButton *current;
-    CGFloat height = 160.0;
+    CGFloat height = 220.0;
 
     if (!(self = [super init])) {
         return nil;
@@ -104,6 +106,17 @@ static const CGFloat kRowGap = 8.0;
     [_engine setTarget:self];
     [_engine setAction:@selector(engineChosen:)];
     [[_panel contentView] addSubview:_engine];
+    _y -= METRICS_TEXT_INPUT_FIELD_HEIGHT + 2 * kRowGap;
+
+    [self _label:@"At launch:"];
+    _restore = [[NSButton alloc] initWithFrame:
+        [self _controlFrameWithHeight:METRICS_TEXT_INPUT_FIELD_HEIGHT width:0]];
+    [_restore setButtonType:NSSwitchButton];
+    [_restore setTitle:@"Reopen windows and tabs from last time"];
+    [_restore setState:BSRestoresSession() ? NSOnState : NSOffState];
+    [_restore setTarget:self];
+    [_restore setAction:@selector(restoreChanged:)];
+    [[_panel contentView] addSubview:_restore];
     _y -= METRICS_TEXT_INPUT_FIELD_HEIGHT;
 
     /* The rows decide the height: shrink the panel to them, keeping the
@@ -128,6 +141,7 @@ static const CGFloat kRowGap = 8.0;
 {
     [_homepage setStringValue:[[NSUserDefaults standardUserDefaults] stringForKey:@"Homepage"]];
     [_engine selectItemWithTitle:SECurrentEngineName()];
+    [_restore setState:BSRestoresSession() ? NSOnState : NSOffState];
     [_panel makeKeyAndOrderFront:nil];
 }
 
@@ -169,6 +183,11 @@ static const CGFloat kRowGap = 8.0;
 - (void)engineChosen:(id)sender
 {
     SESetCurrentEngineName([sender titleOfSelectedItem]);
+}
+
+- (void)restoreChanged:(id)sender
+{
+    BSSetRestoresSession([sender state] == NSOnState);
 }
 
 - (void)windowWillClose:(NSNotification *)n

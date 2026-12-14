@@ -3,9 +3,12 @@
 # name who asks, and the page gets the answer. Each fixture page shows the
 # answer in its title, which is the window's title. Local pages only.
 #
-# Run with: run_uitest Tests/dialogs.uitest (Browser installed)
+# Run with: run_uitest Tests/dialogs.uitest (Browser installed in SYSTEM)
 
-launch application "Browser"
+# Last time's windows would come back instead of a new one.
+shell "/System/Applications/Browser.app/Browser -RestoreSession NO >/dev/null 2>&1 &"
+wait 5s
+target application "Browser"
 wait until window "New Tab" timeout 30s
 
 # prompt(): the default text is offered, Return accepts it.

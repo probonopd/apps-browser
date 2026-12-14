@@ -1,9 +1,12 @@
 #!/usr/bin/env run_uitest
 # Browser: the menu items and shortcuts people know from other browsers.
 #
-# Run with: run_uitest Tests/menus.uitest (Browser installed)
+# Run with: run_uitest Tests/menus.uitest (Browser installed in SYSTEM)
 
-launch application "Browser"
+# Last time's windows would come back instead of a new one.
+shell "/System/Applications/Browser.app/Browser -RestoreSession NO >/dev/null 2>&1 &"
+wait 5s
+target application "Browser"
 wait until window "New Tab" timeout 30s
 
 assert menu item "Browser/Quit Browser" shortcut "Cmd+Q"

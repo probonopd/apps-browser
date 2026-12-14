@@ -3,9 +3,12 @@
 # connection, on real sites, and the warning for a bad certificate. The
 # lock button's name is its tool tip. Needs the network.
 #
-# Run with: run_uitest Tests/connection.uitest (Browser installed)
+# Run with: run_uitest Tests/connection.uitest (Browser installed in SYSTEM)
 
-launch application "Browser"
+# Last time's windows would come back instead of a new one.
+shell "/System/Applications/Browser.app/Browser -RestoreSession NO >/dev/null 2>&1 &"
+wait 5s
+target application "Browser"
 wait until window "New Tab" timeout 30s
 
 # Encrypted, valid certificate: gray lock.
