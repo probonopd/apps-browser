@@ -15,6 +15,8 @@ target application "Browser"
 wait until window "New Tab" timeout 30s
 
 select menu "Browser/Preferences…" and wait until window "Preferences" timeout 10s
+select tab "Content"
+wait until button "Filter Lists…" timeout 5s
 assert checkbox "Block ads, trackers and malware" checked
 click button "Filter Lists…" in window "Preferences"
 wait until window "Filter Lists" timeout 10s

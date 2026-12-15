@@ -19,9 +19,11 @@
 #import "SheetControls.h"
 #import <WebKit/WebKit.h>
 
-static const CGFloat kWidth = 480.0;
+static const CGFloat kWidth = 500.0;          /* METRICS: the narrowest window */
 static const CGFloat kLabelWidth = 110.0;
 static const CGFloat kRowGap = 8.0;
+/* Controls keep this far from the edges of a tab's pane. */
+static const CGFloat kPaneInset = 16.0;
 
 @interface BPPreferences : NSObject
 {
@@ -36,7 +38,8 @@ static const CGFloat kRowGap = 8.0;
     NSButton *_thirdPartyCookies;
     NSButton *_doNotTrack;
     NSButton *_skipSegments;
-    CGFloat _y;   /* the top of the next row, from the panel's bottom */
+    NSView *_pane;   /* the tab being filled */
+    CGFloat _y;      /* the top of the next row, from the pane's bottom */
 }
 @end
 
@@ -45,7 +48,7 @@ static const CGFloat kRowGap = 8.0;
 - (NSTextField *)_label:(NSString *)text
 {
     NSTextField *l = [[[NSTextField alloc] initWithFrame:
-        NSMakeRect(METRICS_CONTENT_SIDE_MARGIN, _y - METRICS_TEXT_INPUT_FIELD_HEIGHT,
+        NSMakeRect(kPaneInset, _y - METRICS_TEXT_INPUT_FIELD_HEIGHT,
                    kLabelWidth, METRICS_TEXT_INPUT_FIELD_HEIGHT - 3)] autorelease];
 
     [l setStringValue:text];
@@ -55,17 +58,17 @@ static const CGFloat kRowGap = 8.0;
     [l setBordered:NO];
     [l setBezeled:NO];
     [l setDrawsBackground:NO];
-    [[_panel contentView] addSubview:l];
+    [_pane addSubview:l];
     return l;
 }
 
 /* Where a row's control goes, right of its label. */
 - (NSRect)_controlFrameWithHeight:(CGFloat)h width:(CGFloat)w
 {
-    CGFloat x = METRICS_CONTENT_SIDE_MARGIN + kLabelWidth + kRowGap;
+    CGFloat x = kPaneInset + kLabelWidth + kRowGap;
 
     if (w <= 0) {
-        w = kWidth - METRICS_CONTENT_SIDE_MARGIN - x;
+        w = NSWidth([_pane frame]) - kPaneInset - x;
     }
     return NSMakeRect(x, _y - h, w, h);
 }
@@ -79,7 +82,7 @@ static const CGFloat kRowGap = 8.0;
 
     [b setFrameOrigin:NSMakePoint(NSMinX(f), NSMinY(f)
         + (METRICS_RADIO_BUTTON_LINE_SPACING - METRICS_RADIO_BUTTON_SIZE) / 2)];
-    [[_panel contentView] addSubview:b];
+    [_pane addSubview:b];
     return b;
 }
 
@@ -89,19 +92,40 @@ static const CGFloat kRowGap = 8.0;
     NSButton *b = SCButton(title, self, action);
 
     [b setFrameOrigin:f.origin];
-    [[_panel contentView] addSubview:b];
+    [_pane addSubview:b];
     return b;
+}
+
+/* A tab whose view takes the tab view's content area, origin included
+ * (the tab view puts only the chosen tab's view in place itself). */
+- (NSView *)_tab:(NSString *)label in:(NSTabView *)tabs
+{
+    NSTabViewItem *item = [[[NSTabViewItem alloc] initWithIdentifier:label] autorelease];
+    NSView *view = [[[NSView alloc] initWithFrame:[tabs contentRect]] autorelease];
+
+    [item setLabel:label];
+    [item setView:view];
+    [tabs addTabViewItem:item];
+    _pane = view;
+    _y = NSHeight([view frame]) - kPaneInset;
+    return view;
 }
 
 - (id)init
 {
     NSUserDefaults *ud = [NSUserDefaults standardUserDefaults];
-    CGFloat height = 560.0;
+    /* Tall enough for the fullest tab, Privacy: five check boxes and a
+       button under a row label, inside the pane's insets. */
+    const CGFloat paneHeight = kPaneInset + 5 * METRICS_RADIO_BUTTON_LINE_SPACING + kRowGap
+                               + METRICS_BUTTON_HEIGHT + kPaneInset;
+    NSRect content = NSMakeRect(0, 0, kWidth, 400);
+    NSTabView *tabs;
+    CGFloat spare;
 
     if (!(self = [super init])) {
         return nil;
     }
-    _panel = [[NSPanel alloc] initWithContentRect:NSMakeRect(0, 0, kWidth, height)
+    _panel = [[NSPanel alloc] initWithContentRect:content
                                         styleMask:NSTitledWindowMask | NSClosableWindowMask
                                           backing:NSBackingStoreBuffered
                                             defer:YES];
@@ -111,8 +135,20 @@ static const CGFloat kRowGap = 8.0;
     [_panel setHidesOnDeactivate:NO];
     [_panel setReleasedWhenClosed:NO];
     [_panel setDelegate:(id)self];
-    _y = height - METRICS_CONTENT_TOP_MARGIN;
 
+    /* The tab view fills the content area inside the window margins; its
+       height is set from the panes' once the theme's tab strip is known. */
+    tabs = [[[NSTabView alloc] initWithFrame:
+        NSMakeRect(METRICS_CONTENT_SIDE_MARGIN, METRICS_CONTENT_BOTTOM_MARGIN,
+                   kWidth - 2 * METRICS_CONTENT_SIDE_MARGIN,
+                   NSHeight(content) - METRICS_CONTENT_TOP_MARGIN - METRICS_CONTENT_BOTTOM_MARGIN)]
+        autorelease];
+    spare = NSHeight([tabs contentRect]) - paneHeight;
+    [_panel setContentSize:NSMakeSize(kWidth, NSHeight(content) - spare)];
+    [tabs setFrameSize:NSMakeSize(NSWidth([tabs frame]), NSHeight([tabs frame]) - spare)];
+    [[_panel contentView] addSubview:tabs];
+
+    [self _tab:@"General" in:tabs];
     [self _label:@"Homepage:"];
     _homepage = [[NSTextField alloc] initWithFrame:
         [self _controlFrameWithHeight:METRICS_TEXT_INPUT_FIELD_HEIGHT width:0]];
@@ -120,12 +156,10 @@ static const CGFloat kRowGap = 8.0;
     [_homepage setTarget:self];
     [_homepage setAction:@selector(homepageChanged:)];
     [_homepage setDelegate:(id)self];
-    [[_panel contentView] addSubview:_homepage];
+    [_pane addSubview:_homepage];
     _y -= METRICS_TEXT_INPUT_FIELD_HEIGHT + kRowGap;
-
     [self _button:@"Set to Current Page" action:@selector(useCurrentPage:)];
-    _y -= METRICS_BUTTON_HEIGHT + 2 * kRowGap;
-
+    _y -= METRICS_BUTTON_HEIGHT + METRICS_SPACE_16;
     [self _label:@"Search engine:"];
     _engine = [[NSPopUpButton alloc] initWithFrame:
         [self _controlFrameWithHeight:METRICS_TEXT_INPUT_FIELD_HEIGHT width:180] pullsDown:NO];
@@ -133,14 +167,13 @@ static const CGFloat kRowGap = 8.0;
     [_engine selectItemWithTitle:SECurrentEngineName()];
     [_engine setTarget:self];
     [_engine setAction:@selector(engineChosen:)];
-    [[_panel contentView] addSubview:_engine];
-    _y -= METRICS_TEXT_INPUT_FIELD_HEIGHT + 2 * kRowGap;
-
+    [_pane addSubview:_engine];
+    _y -= METRICS_TEXT_INPUT_FIELD_HEIGHT + METRICS_SPACE_16;
     [self _label:@"At launch:"];
     _restore = [self _checkbox:@"Reopen windows and tabs from last time"
                         action:@selector(restoreChanged:)];
-    _y -= METRICS_RADIO_BUTTON_LINE_SPACING + 2 * kRowGap;
 
+    [self _tab:@"Privacy" in:tabs];
     [self _label:@"Privacy:"];
     _tracking = [self _checkbox:@"Prevent cross-site tracking" action:@selector(trackingChanged:)];
     _y -= METRICS_RADIO_BUTTON_LINE_SPACING;
@@ -153,34 +186,21 @@ static const CGFloat kRowGap = 8.0;
     _y -= METRICS_RADIO_BUTTON_LINE_SPACING;
     _autoplay = [self _checkbox:@"Keep videos quiet until I play them" action:@selector(autoplayChanged:)];
     _y -= METRICS_RADIO_BUTTON_LINE_SPACING + kRowGap;
-    [self _button:@"Manage Websites\u2026" action:@selector(manageWebsites:)];
-    _y -= METRICS_BUTTON_HEIGHT + 2 * kRowGap;
+    [self _button:@"Cookies and Website Data\u2026" action:@selector(manageWebsites:)];
 
-    [self _label:@"Content:"];
+    [self _tab:@"Content" in:tabs];
+    [self _label:@"Ads:"];
     _blocking = [self _checkbox:@"Block ads, trackers and malware" action:@selector(blockingChanged:)];
     _y -= METRICS_RADIO_BUTTON_LINE_SPACING + kRowGap;
     [self _button:@"Filter Lists\u2026" action:@selector(showFilterLists:)];
-    _y -= METRICS_BUTTON_HEIGHT + kRowGap;
+    _y -= METRICS_BUTTON_HEIGHT + METRICS_SPACE_16;
+    [self _label:@"Videos:"];
     _skipSegments = [self _checkbox:@"Skip sponsors in YouTube videos"
                              action:@selector(skipSegmentsChanged:)];
     _y -= METRICS_RADIO_BUTTON_LINE_SPACING + kRowGap;
     [self _button:@"Choose What to Skip\u2026" action:@selector(chooseSegments:)];
-    _y -= METRICS_BUTTON_HEIGHT;
 
-    /* The rows decide the height: shrink the panel to them, keeping the
-       bottom margin, by moving every control down by what is left over. */
-    {
-        CGFloat spare = _y - METRICS_CONTENT_BOTTOM_MARGIN;
-        NSRect f = [_panel frame];
-
-        for (NSView *v in [[_panel contentView] subviews]) {
-            NSRect r = [v frame];
-            r.origin.y -= spare;
-            [v setFrame:r];
-        }
-        f.size.height -= spare;
-        [_panel setFrame:f display:NO];
-    }
+    [tabs selectTabViewItemAtIndex:0];
     [_panel center];
     return self;
 }

@@ -18,18 +18,26 @@ assert button "Set to Current Page" in window "Preferences"
 assert popup "DuckDuckGo" in window "Preferences"
 
 # On without the user doing anything.
+select tab "Privacy"
+wait until checkbox "Prevent cross-site tracking" timeout 5s
 assert checkbox "Prevent cross-site tracking" checked
 assert checkbox "Block cookies from other sites" checked
 assert checkbox "Ask websites not to track me" checked
+assert checkbox "Remove tracking codes from addresses" checked
+assert checkbox "Keep videos quiet until I play them" checked
+assert button "Cookies and Website Data…" in window "Preferences"
+select tab "Content"
+wait until checkbox "Block ads, trackers and malware" timeout 5s
+assert checkbox "Block ads, trackers and malware" checked
+assert button "Filter Lists…" in window "Preferences"
 assert checkbox "Skip sponsors in YouTube videos" checked
-assert button "Choose What to Skip…" in window "Preferences"
 click button "Choose What to Skip…" in window "Preferences"
 wait until window "Skipping in Videos" timeout 10s
 assert checkbox "Sponsors" checked
 click button "Done" in window "Skipping in Videos"
 wait until not exists window "Skipping in Videos" timeout 5s
-assert checkbox "Remove tracking codes from addresses" checked
-assert checkbox "Keep videos quiet until I play them" checked
+select tab "General"
+wait until popup "DuckDuckGo" timeout 5s
 
 # Choose the next engine: press on the pop-up, drag one item down (its
 # menu puts the chosen item over the button), release. Keys and separate
