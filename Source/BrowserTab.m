@@ -125,6 +125,22 @@
     [_webView setMainFrameURL:s];
 }
 
+/* A page that names itself nothing (a PDF, a picture, a text file) is
+ * called by its file name, else by its site, as other browsers do. */
+static NSString *BrowserTitleForUntitledPage(NSString *address)
+{
+    NSURL *url = [NSURL URLWithString:address];
+    NSString *name = [[[url path] lastPathComponent] stringByRemovingPercentEncoding];
+
+    if (!url || [address hasPrefix:@"about:"]) {
+        return nil;
+    }
+    if ([name length] && ![name isEqualToString:@"/"]) {
+        return name;
+    }
+    return [url host];
+}
+
 - (void)_setTitle:(NSString *)t
 {
     if (t == _title) return;
@@ -354,6 +370,9 @@ static NSString *const BrowserReturnSubmitsLikeClick =
     _progress = 1.0;
     if (![_title length] || [_title isEqualToString:@"New Tab"]) {
         NSString *t = [s mainFrameTitle];
+        if (![t length]) {
+            t = BrowserTitleForUntitledPage([s mainFrameURL]);
+        }
         if ([t length]) [self _setTitle:t];
     }
     [_controller tabDidChangeState:self];
