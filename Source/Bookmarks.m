@@ -686,7 +686,12 @@ void BHRunImportPanel(void)
     [op setTitle:@"Import Bookmarks"];
     [op setCanChooseDirectories:NO];
     [op setAllowsMultipleSelection:NO];
-    if ([op runModalForTypes:[NSArray arrayWithObjects:@"html", @"htm", @"HTML", @"HTM", nil]]
+    /* Where another browser's exported file usually is; without a folder
+       the panel would start in the app's own. */
+    if ([op runModalForDirectory:[NSSearchPathForDirectoriesInDomains(NSDownloadsDirectory,
+                                      NSUserDomainMask, YES) objectAtIndex:0]
+                            file:nil
+                           types:[NSArray arrayWithObjects:@"html", @"htm", @"HTML", @"HTM", nil]]
             != NSOKButton)
         return;
     path = [[op filenames] lastObject];
