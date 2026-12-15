@@ -4,6 +4,8 @@
 #
 # Run with: run_uitest Tests/session.uitest (Browser installed in SYSTEM)
 
+# Coming back is the default; the user's own setting waits aside.
+shell "${testdir}/Fixtures/defaults-state.sh save RestoreSession"
 shell "/System/Applications/Browser.app/Browser -RestoreSession NO >/dev/null 2>&1 &"
 wait 5s
 target application "Browser"
@@ -41,3 +43,4 @@ press key "Return"
 wait 2s
 select menu "Browser/Quit Browser"
 wait until not exists application "Browser" timeout 15s
+shell "${testdir}/Fixtures/defaults-state.sh restore"
