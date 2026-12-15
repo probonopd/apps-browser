@@ -280,6 +280,12 @@ static NSString *const BrowserReturnSubmitsLikeClick =
     return WebMediaCaptureNone;
 }
 
+- (void)webViewAudioStateDidChange:(WebView *)s
+{
+    (void)s;
+    [_controller tabDidChangeState:self];
+}
+
 - (void)webViewMediaCaptureStateDidChange:(WebView *)s
 {
     (void)s;

@@ -133,8 +133,48 @@ static const CGFloat kCaptureDot = 8.0;
     [x stroke];
 }
 
+/* Where a tab that plays sound shows its speaker, left of its close
+   button; a click there mutes or unmutes the tab. */
+- (NSRect)audioRect:(NSInteger)i
+{
+    return NSOffsetRect([self closeRect:i], -(kCloseSize + kPadding), 0);
+}
+
+/* A speaker, with sound waves, or crossed out when muted. Drawn rather
+   than an image, so it takes the text's color. */
+static void drawSpeaker(NSRect r, BOOL muted)
+{
+    CGFloat x = NSMinX(r), y = NSMinY(r), h = NSHeight(r);
+    NSBezierPath *body = [NSBezierPath bezierPath];
+    NSBezierPath *marks = [NSBezierPath bezierPath];
+
+    [body moveToPoint:NSMakePoint(x, y + h * 0.35)];
+    [body lineToPoint:NSMakePoint(x + h * 0.25, y + h * 0.35)];
+    [body lineToPoint:NSMakePoint(x + h * 0.55, y + h * 0.1)];
+    [body lineToPoint:NSMakePoint(x + h * 0.55, y + h * 0.9)];
+    [body lineToPoint:NSMakePoint(x + h * 0.25, y + h * 0.65)];
+    [body lineToPoint:NSMakePoint(x, y + h * 0.65)];
+    [body closePath];
+    [[NSColor controlTextColor] set];
+    [body fill];
+    if (muted) {
+        [marks moveToPoint:NSMakePoint(x + h * 0.7, y + h * 0.35)];
+        [marks lineToPoint:NSMakePoint(x + h, y + h * 0.65)];
+        [marks moveToPoint:NSMakePoint(x + h * 0.7, y + h * 0.65)];
+        [marks lineToPoint:NSMakePoint(x + h, y + h * 0.35)];
+    } else {
+        [marks appendBezierPathWithArcWithCenter:NSMakePoint(x + h * 0.5, y + h * 0.5)
+                                          radius:h * 0.3 startAngle:-45 endAngle:45];
+        [marks moveToPoint:NSMakePoint(x + h * 0.5 + h * 0.48 * 0.7071, y + h * 0.5 - h * 0.48 * 0.7071)];
+        [marks appendBezierPathWithArcWithCenter:NSMakePoint(x + h * 0.5, y + h * 0.5)
+                                          radius:h * 0.48 startAngle:-45 endAngle:45];
+    }
+    [marks setLineWidth:1.2];
+    [marks stroke];
+}
+
 - (void)drawLabel:(NSString *)label icon:(NSImage *)icon
-          capture:(WebMediaCaptureState)capture inRect:(NSRect)r
+          capture:(WebMediaCaptureState)capture audio:(NSInteger)audio inRect:(NSRect)r
 {
     NSMutableParagraphStyle *style = [[[NSMutableParagraphStyle alloc] init] autorelease];
     NSDictionary *attrs;
@@ -149,6 +189,13 @@ static const CGFloat kCaptureDot = 8.0;
     size = [label sizeWithAttributes:attrs];
     text = NSMakeRect(NSMinX(r) + kPadding, floor(NSMidY(r) - size.height / 2.0),
                       NSWidth(r) - 3.0 * kPadding - kCloseSize, size.height);
+    /* audio: 0 silent, 1 playing, 2 muted. */
+    if (audio) {
+        drawSpeaker(NSMakeRect(NSMaxX(r) - 2.0 * kPadding - 2.0 * kCloseSize,
+                               floor(NSMidY(r) - kCloseSize / 2.0), kCloseSize, kCloseSize),
+                    audio == 2);
+        text.size.width -= kCloseSize + kPadding;
+    }
     /* The site's icon first, as people find a tab by it before reading. */
     if (icon) {
         NSRect box = NSMakeRect(NSMinX(text), floor(NSMidY(r) - kIconSize / 2.0), kIconSize, kIconSize);
@@ -252,7 +299,8 @@ static const CGFloat kCaptureDot = 8.0;
         [theme drawTabFillInRect:r forPart:on ? GSTabSelectedFill : GSTabUnSelectedFill
                             type:kType];
         [self drawLabel:[item label] icon:[(BrowserTab *)[item identifier] icon]
-                capture:[(BrowserTab *)[item identifier] captureState] inRect:r];
+                capture:[(BrowserTab *)[item identifier] captureState]
+                  audio:[self audioOf:[(BrowserTab *)[item identifier] webView]] inRect:r];
         [self drawCloseButton:[self closeRect:i]
                         hover:i == _hoverClose && _pressedClose < 0
                       pressed:i == _pressedClose && _closeArmed];
@@ -280,6 +328,67 @@ static const CGFloat kCaptureDot = 8.0;
     }
 }
 
+- (NSInteger)audioOf:(WebView *)view
+{
+    return [view isMuted] ? 2 : [view isPlayingAudio] ? 1 : 0;
+}
+
+/* A tab's menu: what other browsers offer on a right-click on a tab. */
+- (NSMenu *)menuForEvent:(NSEvent *)e
+{
+    NSInteger i = [self tabAtPoint:[self convertPoint:[e locationInWindow] fromView:nil]];
+    BrowserTab *tab;
+    NSMenu *menu;
+
+    if (i < 0) {
+        return nil;
+    }
+    tab = [self tabAt:i];
+    menu = [[[NSMenu alloc] initWithTitle:@"Tab"] autorelease];
+    [[menu addItemWithTitle:[[tab webView] isMuted] ? @"Unmute Tab" : @"Mute Tab"
+                     action:@selector(toggleMute:) keyEquivalent:@""] setRepresentedObject:tab];
+    [[menu addItemWithTitle:@"Duplicate Tab" action:@selector(duplicateTab:)
+              keyEquivalent:@""] setRepresentedObject:tab];
+    [menu addItem:[NSMenuItem separatorItem]];
+    [[menu addItemWithTitle:@"Close Tab" action:@selector(closeTabFromMenu:)
+              keyEquivalent:@""] setRepresentedObject:tab];
+    [[menu addItemWithTitle:@"Close Other Tabs" action:@selector(closeOtherTabs:)
+              keyEquivalent:@""] setRepresentedObject:tab];
+    for (NSMenuItem *item in [menu itemArray]) {
+        [item setTarget:self];
+    }
+    return menu;
+}
+
+- (void)toggleMute:(id)sender
+{
+    WebView *view = [[sender representedObject] webView];
+    [view setMuted:![view isMuted]];
+}
+
+- (void)duplicateTab:(id)sender
+{
+    NSString *url = [[sender representedObject] URLString];
+    if ([url length]) {
+        [[_controller newTabReturningTab] loadURLString:url];
+    }
+}
+
+- (void)closeTabFromMenu:(id)sender
+{
+    [_controller closeBrowserTab:[sender representedObject]];
+}
+
+- (void)closeOtherTabs:(id)sender
+{
+    BrowserTab *keep = [sender representedObject];
+    for (BrowserTab *t in [[[_controller tabs] copy] autorelease]) {
+        if (t != keep) {
+            [_controller closeBrowserTab:t];
+        }
+    }
+}
+
 - (BrowserTab *)tabAt:(NSInteger)i
 {
     return (BrowserTab *)[[_tabView tabViewItemAtIndex:i] identifier];
@@ -295,6 +404,11 @@ static const CGFloat kCaptureDot = 8.0;
         return;
     }
     if (i < 0) {
+        return;
+    }
+    if ([self audioOf:[[self tabAt:i] webView]] && NSPointInRect(p, [self audioRect:i])) {
+        WebView *view = [[self tabAt:i] webView];
+        [view setMuted:![view isMuted]];
         return;
     }
     if (NSPointInRect(p, [self closeRect:i])) {
