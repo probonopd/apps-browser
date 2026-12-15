@@ -355,6 +355,18 @@ static NSString *const BrowserReturnSubmitsLikeClick =
     [_controller tabDidChangeState:self];
 }
 
+- (void)webViewEnterFullScreen:(WebView *)s
+{
+    (void)s;
+    [_controller pageEnteredFullScreenInTab:self];
+}
+
+- (void)webViewExitFullScreen:(WebView *)s
+{
+    (void)s;
+    [_controller pageExitedFullScreenInTab:self];
+}
+
 - (void)webViewMediaCaptureStateDidChange:(WebView *)s
 {
     (void)s;

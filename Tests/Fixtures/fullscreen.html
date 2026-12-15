@@ -1,0 +1,16 @@
+<!DOCTYPE html>
+<html><head><meta charset="utf-8"><title>Not in full screen</title></head>
+<body style="margin:0">
+<!-- A video's full screen button, in short: it covers the page, so a click
+     anywhere in the window presses it, and the title says which state the
+     page is in, for the test to read. -->
+<div id="player" style="width:100%;height:100vh;background:#246">
+<button style="width:100%;height:100%;font-size:24px"
+        onclick="document.getElementById('player').requestFullscreen()">Full screen</button>
+</div>
+<script>
+document.addEventListener('fullscreenchange', function () {
+    document.title = document.fullscreenElement ? 'In full screen' : 'Not in full screen';
+});
+</script>
+</body></html>

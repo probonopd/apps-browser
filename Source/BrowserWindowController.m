@@ -54,8 +54,12 @@ static NSMutableArray *sWindows = nil;
         if (action && [NSApp sendAction:action to:nil from:self]) {
             return;
         }
-        /* Esc stops a page that is loading, as in Chrome, whichever view
-           has the focus; otherwise it is the focused control's. */
+        /* Esc first takes a page out of full screen, then stops a page
+           that is loading, as in Chrome, whichever view has the focus;
+           otherwise it is the focused control's. */
+        if (c == 0x1b && [(BrowserWindowController *)[self delegate] exitPageFullScreen]) {
+            return;
+        }
         if (c == 0x1b && [(BrowserWindowController *)[self delegate] stopLoadingIfLoading]) {
             return;
         }
@@ -313,6 +317,7 @@ static NSMutableArray *sWindows = nil;
         return;
     }
     BHTabWillClose([tab webView], [tab title]);   /* Recently Closed */
+    [self tabWillClose:tab];
     [tab close];
     [_tabView removeTabViewItem:[tab tabViewItem]];
     [_tabs removeObject:tab];
@@ -550,6 +555,10 @@ static NSMutableArray *sWindows = nil;
 {
     (void)tv; (void)item;
     BrowserTab *cur = [self _currentTab];
+    /* A page in full screen gives the screen up with its tab. */
+    if (_fullScreenTab && _fullScreenTab != cur) {
+        [self exitPageFullScreen];
+    }
     [cur loadDeferredURL];
     if (_urlField && cur) {
         NSString *typed = [cur typedAddress];

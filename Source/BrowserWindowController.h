@@ -27,6 +27,8 @@
     NSString            *_hoverLink;       /* the link under the pointer */
     NSMutableArray      *_tabs;
     BOOL                 _private;         /* pages leave nothing behind */
+    BrowserTab          *_fullScreenTab;   /* its page fills the screen (PageFullScreen.m) */
+    BOOL                 _windowWasFullScreen;   /* before that page went full screen */
 }
 
 + (BrowserWindowController *)openNewWindowWithURL:(NSString *)url;
@@ -75,6 +77,17 @@
 - (void)tabDidChangeState:(BrowserTab *)tab;
 /* A download's progress, for the status line (nil clears it). */
 - (void)setDownloadStatus:(NSString *)status;
+@end
+
+/* A page in full screen, a video's full screen button say: the window
+ * covers the screen and shows the page alone (PageFullScreen.m). */
+@interface BrowserWindowController (PageFullScreen)
+- (void)pageEnteredFullScreenInTab:(BrowserTab *)tab;
+- (void)pageExitedFullScreenInTab:(BrowserTab *)tab;
+/* Asks the page in full screen to leave it; NO when none is. */
+- (BOOL)exitPageFullScreen;
+/* For a tab that goes away while its page is in full screen. */
+- (void)tabWillClose:(BrowserTab *)tab;
 @end
 
 /* The toolbar (BrowserToolbar.m). */

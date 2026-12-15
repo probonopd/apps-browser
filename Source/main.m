@@ -388,6 +388,10 @@ static NSString *escapeHTML(NSString *s)
     NSWindow *w = [[self _controller] window];
 
     (void)s;
+    /* A page in full screen leaves it, and the window with it. */
+    if ([[self _controller] exitPageFullScreen]) {
+        return;
+    }
     FSSetFullScreen(w, !FSIsFullScreen(w));
 }
 - (BOOL)validateMenuItem:(NSMenuItem *)item

@@ -48,6 +48,7 @@ Browser_OBJC_FILES = \
 	Source/URLFetch.m \
 	Source/AddressFieldCell.m \
 	Source/StatusBar.m \
+	Source/PageFullScreen.m \
 	Source/DefaultBrowser.m \
 	Source/ContentBlocking.m \
 	Source/FilterListsWindow.m \

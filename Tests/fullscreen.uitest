@@ -1,0 +1,35 @@
+#!/usr/bin/env run_uitest
+# Browser: a page's full screen button (a video's) puts the page alone on
+# the whole screen; Escape and View > Exit Full Screen give the window back
+# as it was.
+#
+# Run with: run_uitest Tests/fullscreen.uitest (Browser installed in SYSTEM)
+
+shell "${testdir}/Fixtures/serve.sh ${testdir}/Fixtures/fullscreen.html 8781 >/dev/null 2>&1 &"
+shell "/System/Applications/Browser.app/Browser -RestoreSession NO http://127.0.0.1:8781/fullscreen.html >/dev/null 2>&1 &"
+wait 5s
+target application "Browser"
+wait until window "Not in full screen" timeout 30s
+shell "${testdir}/Fixtures/window-geometry.sh 'Not in full screen' > /tmp/browser-fullscreen.geometry"
+
+# The page's button covers it: a click in the middle of the window.
+shell "xdotool search --onlyvisible --name '^Not in full screen$' | tail -1 | xargs -I{} xdotool mousemove --window {} 550 500 click 1"
+wait until window "In full screen" timeout 10s
+shell "${testdir}/Fixtures/window-geometry.sh 'In full screen' screen"
+shell "! xdotool search --onlyvisible --name '^Not in full screen$' >/dev/null"
+shell "xdotool key Escape"
+wait until window "Not in full screen" timeout 10s
+shell "${testdir}/Fixtures/window-geometry.sh 'Not in full screen' @/tmp/browser-fullscreen.geometry"
+
+# Again, left through the menu this time.
+shell "xdotool search --onlyvisible --name '^Not in full screen$' | tail -1 | xargs -I{} xdotool mousemove --window {} 550 500 click 1"
+wait until window "In full screen" timeout 10s
+assert menu item "View/Exit Full Screen"
+select menu "View/Exit Full Screen"
+wait until window "Not in full screen" timeout 10s
+shell "${testdir}/Fixtures/window-geometry.sh 'Not in full screen' @/tmp/browser-fullscreen.geometry"
+
+select menu "Browser/Quit Browser"
+wait until not exists application "Browser" timeout 20s
+shell "pkill -f Fixtures/serve"
+shell "rm -f /tmp/browser-fullscreen.geometry"
