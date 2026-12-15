@@ -38,3 +38,10 @@ extern NSString *const CBStatusDidChangeNotification;
 void CBStart(void);
 /* A new tab's view gets the rules that are in force. */
 void CBPrepareView(WebView *view);
+
+/* The scriptlet calls (FilterRules.h) for a page at url, or none when
+ * blocking is off; for CBScriptletsSource. */
+NSArray *CBScriptletCallsForURL(NSURL *url);
+/* The page script that runs calls with Resources/Scriptlets.js, in the
+ * page's own world at document start. */
+NSString *CBScriptletsSource(NSArray *calls);

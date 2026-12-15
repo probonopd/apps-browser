@@ -26,6 +26,8 @@
                                               when the page's process ends */
     NSImage                *_icon;         /* the site's, for the tab */
     BOOL                    _pinned;       /* kept narrow, at the left */
+    WebUserScript          *_scriptlets;   /* the site's, from the filter lists */
+    NSArray                *_scriptletCalls;
 }
 
 - (id)initWithController:(BrowserWindowController *)controller;

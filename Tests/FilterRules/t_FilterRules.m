@@ -174,9 +174,47 @@ int main(void)
          && trig([rules objectAtIndex:3], @"if-top-url") != nil,
          "$important blocks come after the exceptions they override, before $document");
 
+    PASS_EQUAL(FRScriptletArguments(@"set, ads.on, false"), A(@"set", @"ads.on", @"false", nil),
+               "scriptlet arguments split on commas and are trimmed");
+    PASS_EQUAL(FRScriptletArguments(@"rpnt, script, '/a,b/', 'x'"), A(@"rpnt", @"script", @"/a,b/", @"x", nil),
+               "quoted arguments keep their commas and lose their quotes");
+    PASS_EQUAL(FRScriptletArguments(@"aopr, a\\,b"), A(@"aopr", @"a,b", nil), "an escaped comma is a comma");
+
+    set = [[[FRRuleSet alloc] init] autorelease];
+    [set addFilterList:@"youtube.com##+js(json-prune, adPlacements)\n"
+                       @"kat.*##+js(nowoif)\n"
+                       @"news.com,~shop.news.com##+js(aopr, ads)\n"
+                       @"site.org##+js(trusted-click-element, button.reject)\n"
+                       @"foo.org##+js(set, a, 1)\nfoo.org#@#+js(set, a, 1)\nbar.org##+js(set, b, 1)\nbar.org#@#+js()"
+               trusted:NO];
+    [set addFilterList:@"site.org##+js(trusted-click-element, button.ok)" trusted:YES];
+    {
+        NSDictionary *table = [set scriptletTable];
+
+        PASS_EQUAL(FRScriptletCallsForHost(table, @"www.youtube.com"),
+                   [NSArray arrayWithObject:A(@"json-prune", @"adPlacements", nil)],
+                   "a site's scriptlets apply to its subdomains");
+        PASS_EQUAL(FRScriptletCallsForHost(table, @"kat.am"), [NSArray arrayWithObject:A(@"nowoif", nil)],
+                   "an entity (kat.*) matches any ending");
+        PASS([FRScriptletCallsForHost(table, @"news.com") count] == 1
+             && [FRScriptletCallsForHost(table, @"shop.news.com") count] == 0,
+             "an excluded subdomain gets none");
+        PASS_EQUAL(FRScriptletCallsForHost(table, @"site.org"),
+                   [NSArray arrayWithObject:A(@"trusted-click-element", @"button.ok", nil)],
+                   "trusted scriptlets only from trusted lists");
+        PASS([FRScriptletCallsForHost(table, @"foo.org") count] == 0, "an exception removes a call");
+        PASS([FRScriptletCallsForHost(table, @"bar.org") count] == 0, "#@#+js() removes them all");
+        PASS([FRScriptletCallsForHost(table, @"other.net") count] == 0, "other sites get none");
+    }
+
     set = rulesFor(@"127.0.0.1##.banner\n127.0.0.1##a[href$=\".exe\"]");
     PASS([[set networkRules] count] == 0 && [[set cosmeticRules] count] == 2,
          "a filter for an address is no hosts file line");
+
+    set = rulesFor(@"127.0.0.1##+js(set, a, 1)\n127.0.0.1##.banner");
+    PASS([[set networkRules] count] == 0 && [[set cosmeticRules] count] == 1
+         && [FRScriptletCallsForHost([set scriptletTable], @"127.0.0.1") count] == 1,
+         "scriptlets for an address are kept as such");
 
     PASS(only([rulesFor(@"||x.com/#hash") networkRules]) != nil, "a # in a URL pattern is no cosmetic filter");
     PASS(only([rulesFor(@"##a[href$=\".exe\"]") cosmeticRules]) != nil, "a $ in a selector is no option");

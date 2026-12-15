@@ -403,6 +403,101 @@ static BOOL FRIsPlainHostname(NSString *line)
         && ![line hasPrefix:@"."] && ![line hasSuffix:@"."];
 }
 
+NSArray *FRScriptletArguments(NSString *inner)
+{
+    NSMutableArray *args = [NSMutableArray array];
+    NSUInteger i = 0, n = [inner length];
+
+    while (i <= n) {
+        NSMutableString *arg = [NSMutableString string];
+        unichar quote = 0;
+
+        while (i < n && [inner characterAtIndex:i] == ' ') {
+            i++;
+        }
+        if (i < n && strchr("'\"`", [inner characterAtIndex:i])) {
+            quote = [inner characterAtIndex:i++];
+        }
+        while (i < n) {
+            unichar c = [inner characterAtIndex:i];
+
+            if (c == '\\' && i + 1 < n && ([inner characterAtIndex:i + 1] == ','
+                                             || [inner characterAtIndex:i + 1] == quote)) {
+                [arg appendFormat:@"%C", [inner characterAtIndex:i + 1]];
+                i += 2;
+                continue;
+            }
+            if (quote && c == quote) {
+                quote = 0;
+                i++;
+                continue;
+            }
+            if (!quote && c == ',') {
+                break;
+            }
+            [arg appendFormat:@"%C", c];
+            i++;
+        }
+        [args addObject:[arg stringByTrimmingCharactersInSet:[NSCharacterSet whitespaceCharacterSet]]];
+        i++;
+    }
+    return args;
+}
+
+/* The names a page might be told by: the host, each parent domain, and for
+ * each of those its entity form (kat.* for kat.am and kat.co.uk). */
+static NSArray *FRSiteKeys(NSString *host)
+{
+    NSMutableArray *keys = [NSMutableArray array];
+    NSArray *labels = [[host lowercaseString] componentsSeparatedByString:@"."];
+    NSUInteger i, n = [labels count];
+
+    for (i = 0; i + 1 < n; i++) {
+        NSArray *rest = [labels subarrayWithRange:NSMakeRange(i, n - i)];
+        [keys addObject:[rest componentsJoinedByString:@"."]];
+        [keys addObject:[[[rest subarrayWithRange:NSMakeRange(0, [rest count] - 1)]
+                            componentsJoinedByString:@"."] stringByAppendingString:@".*"]];
+        if ([rest count] > 2) {
+            [keys addObject:[[[rest subarrayWithRange:NSMakeRange(0, [rest count] - 2)]
+                                componentsJoinedByString:@"."] stringByAppendingString:@".*"]];
+        }
+    }
+    return keys;
+}
+
+NSArray *FRScriptletCallsForHost(NSDictionary *table, NSString *host)
+{
+    NSDictionary *calls = [table objectForKey:@"calls"];
+    NSDictionary *except = [table objectForKey:@"except"];
+    NSMutableArray *found = [NSMutableArray array];
+    NSMutableArray *removed = [NSMutableArray array];
+    NSEnumerator *e;
+    NSString *key;
+    NSArray *call;
+
+    if (![host length]) {
+        return found;
+    }
+    e = [FRSiteKeys(host) objectEnumerator];
+    while ((key = [e nextObject])) {
+        id ex = [except objectForKey:key];
+
+        if ([ex isEqual:@"*"]) {
+            return [NSArray array];
+        }
+        if (ex) {
+            [removed addObjectsFromArray:ex];
+        }
+        for (call in [calls objectForKey:key]) {
+            if (![found containsObject:call]) {
+                [found addObject:call];
+            }
+        }
+    }
+    [found removeObjectsInArray:removed];
+    return found;
+}
+
 @implementation FRRuleSet
 
 - (id)init
@@ -418,6 +513,8 @@ static BOOL FRIsPlainHostname(NSString *line)
         _hideExceptions = [[NSMutableDictionary alloc] init];
         _cosmeticExceptions = [[NSMutableArray alloc] init];
         _documentExceptions = [[NSMutableArray alloc] init];
+        _scriptlets = [[NSMutableDictionary alloc] init];
+        _scriptletExceptions = [[NSMutableDictionary alloc] init];
     }
     return self;
 }
@@ -434,6 +531,8 @@ static BOOL FRIsPlainHostname(NSString *line)
     [_hideExceptions release];
     [_cosmeticExceptions release];
     [_documentExceptions release];
+    [_scriptlets release];
+    [_scriptletExceptions release];
     [super dealloc];
 }
 
@@ -441,7 +540,12 @@ static BOOL FRIsPlainHostname(NSString *line)
 
 - (NSUInteger)ruleCount
 {
-    return [_blocks count] + [_exceptions count] + [_importantBlocks count] + [_genericHide count] + [_specificHide count]
+    NSUInteger scriptlets = 0;
+
+    for (NSArray *calls in [_scriptlets allValues]) {
+        scriptlets += [calls count];
+    }
+    return scriptlets + [_blocks count] + [_exceptions count] + [_importantBlocks count] + [_genericHide count] + [_specificHide count]
         + [_cosmeticExceptions count] + [_documentExceptions count];
 }
 
@@ -461,6 +565,66 @@ static BOOL FRIsPlainHostname(NSString *line)
         [_hideExceptions setObject:known forKey:selector];
     }
     [known addObjectsFromArray:domains];
+}
+
+/* Scriptlets that can rewrite anything a page loads or runs: uBlock Origin
+ * takes them from its own lists only. */
+static BOOL FRScriptletIsTrusted(NSString *name)
+{
+    return [name hasPrefix:@"trusted-"] || [name isEqualToString:@"rpnt"]
+        || [name isEqualToString:@"replace-node-text"] || [name isEqualToString:@"rpfr"];
+}
+
+- (void)_addScriptlet:(NSString *)inner hosts:(NSString *)hosts exception:(BOOL)exception
+{
+    NSArray *call = FRScriptletArguments(inner);
+    NSString *name = [call objectAtIndex:0];
+    NSEnumerator *e;
+    NSString *site;
+
+    if ([name hasSuffix:@".js"]) {
+        name = [name substringToIndex:[name length] - 3];
+        call = [[NSArray arrayWithObject:name]
+                   arrayByAddingObjectsFromArray:[call subarrayWithRange:NSMakeRange(1, [call count] - 1)]];
+    }
+    if (![hosts length] || (!exception && ![name length])
+        || (!exception && FRScriptletIsTrusted(name) && !_trusted)) {
+        _skipped++;
+        return;
+    }
+    e = [[hosts componentsSeparatedByString:@","] objectEnumerator];
+    while ((site = [e nextObject])) {
+        BOOL negated = [site hasPrefix:@"~"];
+        NSMutableDictionary *into = (exception || negated) ? _scriptletExceptions : _scriptlets;
+        id known;
+
+        site = [[(negated ? [site substringFromIndex:1] : site) lowercaseString]
+                   stringByTrimmingCharactersInSet:[NSCharacterSet whitespaceCharacterSet]];
+        if (![site length] || [site hasPrefix:@"/"]) {
+            continue;
+        }
+        if (exception && ![name length]) {
+            [_scriptletExceptions setObject:@"*" forKey:site];
+            continue;
+        }
+        known = [into objectForKey:site];
+        if ([known isEqual:@"*"]) {
+            continue;
+        }
+        if (!known) {
+            known = [NSMutableArray array];
+            [into setObject:known forKey:site];
+        }
+        if (![known containsObject:call]) {
+            [known addObject:call];
+        }
+    }
+}
+
+- (NSDictionary *)scriptletTable
+{
+    return [NSDictionary dictionaryWithObjectsAndKeys:
+            _scriptlets, @"calls", _scriptletExceptions, @"except", nil];
 }
 
 - (BOOL)_addCosmetic:(NSString *)line
@@ -485,6 +649,11 @@ static BOOL FRIsPlainHostname(NSString *line)
         return YES;   /* #?#, #$#, #%# and their exceptions: not CSS hiding */
     }
     selector = [selector stringByTrimmingCharactersInSet:[NSCharacterSet whitespaceCharacterSet]];
+    if ([selector hasPrefix:@"+js("] && [selector hasSuffix:@")"]) {
+        [self _addScriptlet:[selector substringWithRange:NSMakeRange(4, [selector length] - 5)]
+                      hosts:hosts exception:exception];
+        return YES;
+    }
     if (!FRSelectorIsPlainCSS(selector)) {
         _skipped++;
         return YES;
@@ -732,6 +901,13 @@ static NSRange FROptionsSeparator(NSString *line)
         }
     }
     [self _addNetwork:line];
+}
+
+- (void)addFilterList:(NSString *)text trusted:(BOOL)trusted
+{
+    _trusted = trusted;
+    [self addFilterList:text];
+    _trusted = NO;
 }
 
 - (void)addFilterList:(NSString *)text

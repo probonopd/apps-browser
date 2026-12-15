@@ -26,10 +26,12 @@ static NSString *const kCosmeticID = @"cosmetic";
 static const NSTimeInterval kListMaxAge = 4 * 24 * 3600;
 /* Raised whenever FilterRules turns the same lists into different rules,
  * so that rules compiled by an older Browser are made again. */
-static const int kRulesVersion = 3;
+static const int kRulesVersion = 4;
 
 static WebContentRuleListStore *sStore;
 static NSArray *sInForce;        /* WebContentRuleList: what every view has */
+static NSDictionary *sScriptlets; /* FRRuleSet's scriptletTable, with sInForce */
+static NSString *const kScriptletsFile = @"Scriptlets.json";
 static BOOL sUpdating, sAgain, sForce;
 static NSString *sStatus;
 static NSMutableDictionary *sErrors;   /* identifier -> last download error */
@@ -163,7 +165,7 @@ static void CBRemoveLeftovers(NSString *dir)
 {
     NSFileManager *fm = [NSFileManager defaultManager];
     NSSet *kept = [NSSet setWithObjects:[@"ContentRuleList-" stringByAppendingString:kNetworkID],
-                   [@"ContentRuleList-" stringByAppendingString:kCosmeticID], nil];
+                   [@"ContentRuleList-" stringByAppendingString:kCosmeticID], kScriptletsFile, nil];
 
     for (NSString *name in [fm contentsOfDirectoryAtPath:dir error:NULL]) {
         if (![kept containsObject:name]) {
@@ -172,13 +174,56 @@ static void CBRemoveLeftovers(NSString *dir)
     }
 }
 
+static NSString *CBRulesDirectory(void)
+{
+    NSString *caches = [NSSearchPathForDirectoriesInDomains(NSCachesDirectory, NSUserDomainMask, YES)
+                           objectAtIndex:0];
+
+    return [[caches stringByAppendingPathComponent:@"Browser"] stringByAppendingPathComponent:@"ContentRules"];
+}
+
+static NSString *CBScriptletsPath(void)
+{
+    return [CBRulesDirectory() stringByAppendingPathComponent:kScriptletsFile];
+}
+
+static void CBLoadScriptlets(void)
+{
+    NSData *json = [NSData dataWithContentsOfFile:CBScriptletsPath()];
+    id table = json ? [NSJSONSerialization JSONObjectWithData:json options:0 error:NULL] : nil;
+
+    ASSIGN(sScriptlets, [table isKindOfClass:[NSDictionary class]] ? table : nil);
+}
+
+NSArray *CBScriptletCallsForURL(NSURL *url)
+{
+    if (!CBBlocksContent() || !sScriptlets) {
+        return [NSArray array];
+    }
+    return FRScriptletCallsForHost(sScriptlets, [url host]);
+}
+
+NSString *CBScriptletsSource(NSArray *calls)
+{
+    static NSString *library;
+    NSData *json = [NSJSONSerialization dataWithJSONObject:calls options:0 error:NULL];
+
+    if (!library) {
+        NSString *path = [[NSBundle mainBundle] pathForResource:@"Scriptlets" ofType:@"js"];
+        library = [[NSString stringWithContentsOfFile:path encoding:NSUTF8StringEncoding error:NULL] retain];
+        if (!library) {
+            [NSException raise:NSInternalInconsistencyException
+                        format:@"Scriptlets.js is missing from Browser's resources"];
+        }
+    }
+    return [NSString stringWithFormat:@"(function () {\n%@\n;runScriptlets(%@);\n})();\n", library,
+            [[[NSString alloc] initWithData:json encoding:NSUTF8StringEncoding] autorelease]];
+}
+
 static WebContentRuleListStore *CBStore(void)
 {
     if (!sStore) {
-        NSString *caches = [NSSearchPathForDirectoriesInDomains(NSCachesDirectory, NSUserDomainMask, YES)
-                               objectAtIndex:0];
-        NSString *dir = [[caches stringByAppendingPathComponent:@"Browser"]
-                            stringByAppendingPathComponent:@"ContentRules"];
+        NSString *dir = CBRulesDirectory();
 
         CBRemoveLeftovers(dir);
         sStore = [[WebContentRuleListStore alloc] initWithDirectory:dir];
@@ -298,12 +343,13 @@ static void CBFinished(void)
     while ((path = [e nextObject])) {
         NSString *text = [NSString stringWithContentsOfFile:path encoding:NSUTF8StringEncoding error:NULL];
         if (text) {
-            [set addFilterList:text];
+            [set addFilterList:text trusted:[[path lastPathComponent] hasPrefix:@"ublock-"]];
         }
     }
     result = [NSDictionary dictionaryWithObjectsAndKeys:
         [NSJSONSerialization dataWithJSONObject:[set networkRules] options:0 error:NULL], kNetworkID,
         [NSJSONSerialization dataWithJSONObject:[set cosmeticRules] options:0 error:NULL], kCosmeticID,
+        [NSJSONSerialization dataWithJSONObject:[set scriptletTable] options:0 error:NULL], kScriptletsFile,
         [NSNumber numberWithUnsignedInteger:[set ruleCount]], @"count",
         [NSNumber numberWithUnsignedInteger:[paths count]], @"lists", nil];
     [self performSelectorOnMainThread:@selector(converted:) withObject:result waitUntilDone:NO];
@@ -331,6 +377,15 @@ static void CBFinished(void)
            made again because Browser was ended before its defaults were
            saved. */
         [[NSUserDefaults standardUserDefaults] synchronize];
+        /* WebKit makes the folder only when it compiles a list. */
+        [[NSFileManager defaultManager] createDirectoryAtPath:CBRulesDirectory()
+                                  withIntermediateDirectories:YES attributes:nil error:NULL];
+        if (![[result objectForKey:kScriptletsFile] writeToFile:CBScriptletsPath() atomically:YES]) {
+            CBSetStatus(@"The scriptlets could not be saved.");
+            CBFinished();
+            return;
+        }
+        CBLoadScriptlets();
         if (CBBlocksContent()) {
             CBPutInForce(done);
         }
@@ -375,6 +430,7 @@ static void CBFinished(void)
 
     if (![pending count]) {
         sUpdating = NO;
+        CBLoadScriptlets();
         if (CBBlocksContent()) {
             CBPutInForce(found);
             CBSetStatus(CBRulesStatus([[compiled objectForKey:@"Count"] unsignedIntegerValue],

@@ -96,6 +96,8 @@
     [_deferredURL release];
     [_pageURL release];
     [_icon release];
+    [_scriptlets release];
+    [_scriptletCalls release];
     [super dealloc];
 }
 
@@ -192,6 +194,31 @@ static NSString *const BrowserReturnSubmitsLikeClick =
 /* A link from one site to another often carries codes telling the site
  * who sent the user (TrackingCodes.h). The page opens without them; a
  * site's links to itself keep theirs, as it may rely on its own. */
+/* The filter lists' scriptlets for the page about to load: set before it
+ * loads, so they run at its start, ahead of the page's own scripts. */
+- (void)_prepareScriptletsFor:(NSURL *)url
+{
+    NSArray *calls = CBScriptletCallsForURL(url);
+    WebUserContentController *content = [_webView userContentController];
+
+    if ([calls isEqual:_scriptletCalls]) {
+        return;
+    }
+    if (_scriptlets) {
+        [content removeUserScript:_scriptlets];
+        [_scriptlets release];
+        _scriptlets = nil;
+    }
+    ASSIGN(_scriptletCalls, calls);
+    if ([calls count]) {
+        _scriptlets = [[WebUserScript alloc] initWithSource:CBScriptletsSource(calls)
+                                              injectionTime:WebUserScriptInjectAtDocumentStart
+                                           forMainFrameOnly:NO
+                                                  worldName:nil];
+        [content addUserScript:_scriptlets];
+    }
+}
+
 - (void)webView:(WebView *)s decidePolicyForNavigationAction:(NSDictionary *)info
         request:(NSURLRequest *)request frame:(WebFrame *)frame
         decisionListener:(id<WebPolicyDecisionListener>)listener
@@ -205,6 +232,7 @@ static NSString *const BrowserReturnSubmitsLikeClick =
     (void)s; (void)info; (void)frame;
     if (!PRRemovesTrackingCodes() || (from && [from isEqualToString:SDSiteForHost([url host])])
         || !(clean = TCURLWithoutTrackingCodes(url))) {
+        [self _prepareScriptletsFor:url];
         [listener use];
         return;
     }

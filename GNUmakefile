@@ -122,7 +122,7 @@ Browser_APPLICATION_ICON = Browser.tiff
 Browser_RESOURCE_FILES = Resources/Browser.tiff Resources/Browser.help \
 	Resources/PageBridge.js Resources/WebMIDIPage.js Resources/WebSerialPage.js \
 	Resources/WebMIDITest.html Resources/WebSerialTest.html \
-	Resources/AudioResume.js Resources/FilterLists.plist Resources/SponsorSkip.js
+	Resources/AudioResume.js Resources/FilterLists.plist Resources/SponsorSkip.js Resources/Scriptlets.js
 
 include $(GNUSTEP_MAKEFILES)/application.make
 
