@@ -26,7 +26,7 @@ static NSString *const kCosmeticID = @"cosmetic";
 static const NSTimeInterval kListMaxAge = 4 * 24 * 3600;
 /* Raised whenever FilterRules turns the same lists into different rules,
  * so that rules compiled by an older Browser are made again. */
-static const int kRulesVersion = 2;
+static const int kRulesVersion = 3;
 
 static WebContentRuleListStore *sStore;
 static NSArray *sInForce;        /* WebContentRuleList: what every view has */

@@ -86,6 +86,13 @@ int main(void)
     PASS([[set networkRules] count] == 0 && [set skippedCount] == 1,
          "included and excluded domains at once are beyond WebKit");
 
+    set = rulesFor(@"*$script,1p,domain=~kat.ai|kat.*|katbay.*\n||y.com^$domain=~google.*\n"
+                   @"kat.*##.ad\n~google.*##.side");
+    PASS([[set networkRules] count] == 0 && [[set cosmeticRules] count] == 0 && [set skippedCount] == 4,
+         "sites WebKit cannot name (kat.*) are never dropped in a way that widens the filter");
+    r = only([rulesFor(@"||x.com^$domain=a.com|b.*") networkRules]);
+    PASS_EQUAL(trig(r, @"if-domain"), A(@"*a.com", nil), "dropping one of several included sites narrows it");
+
     r = only([rulesFor(@"||x.com^$~script,~image") networkRules]);
     PASS([trig(r, @"resource-type") containsObject:@"style-sheet"]
          && ![trig(r, @"resource-type") containsObject:@"script"]

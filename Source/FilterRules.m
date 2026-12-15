@@ -264,14 +264,19 @@ static BOOL FRIsNoteOption(NSString *name)
 
 /* "a.com|~b.com" or "a.com,~b.com" into WebKit domains ("*a.com" takes the
  * subdomains too, as uBlock Origin does). Fails on what WebKit cannot
- * express: entities (google.*), regular expressions, and lists mixing
- * included and excluded domains. */
+ * express: lists mixing included and excluded domains, and lists that
+ * would only be widened by leaving out a site WebKit cannot name (an
+ * entity such as google.*, a regular expression): an excluded one left
+ * out would be blocked, and with every included one left out the filter
+ * would apply everywhere. Leaving out one of several included sites only
+ * narrows the filter. */
 static BOOL FRParseDomains(NSString *list, NSString *separator,
                            NSArray **ifDomains, NSArray **unlessDomains)
 {
     NSMutableArray *yes = [NSMutableArray array], *no = [NSMutableArray array];
     NSEnumerator *e = [[list componentsSeparatedByString:separator] objectEnumerator];
     NSString *d;
+    BOOL droppedIncluded = NO;
 
     while ((d = [e nextObject])) {
         BOOL negated = [d hasPrefix:@"~"];
@@ -280,10 +285,20 @@ static BOOL FRParseDomains(NSString *list, NSString *separator,
             d = [d substringFromIndex:1];
         }
         d = [d lowercaseString];
-        if ([d length] == 0 || [d hasSuffix:@".*"] || [d hasPrefix:@"/"] || !FRIsASCII(d)) {
+        if ([d length] == 0) {
+            continue;
+        }
+        if ([d hasSuffix:@".*"] || [d hasPrefix:@"/"] || !FRIsASCII(d)) {
+            if (negated) {
+                return NO;
+            }
+            droppedIncluded = YES;
             continue;
         }
         [(negated ? no : yes) addObject:[@"*" stringByAppendingString:d]];
+    }
+    if (droppedIncluded && ![yes count]) {
+        return NO;
     }
     if ([yes count] && [no count]) {
         return NO;
