@@ -54,6 +54,11 @@
 /* The status line shows it while the pointer is on a link; nil when not. */
 - (void)showHoveredLink:(NSString *)url;
 - (void)loadURLString:(NSString *)s;
+/* Where a click with modifiers opens url, as in other browsers: Command or
+ * the middle button, a new tab behind this one (in front with Shift);
+ * Option, a new window. NO when the click has none of these, and the
+ * caller does what a plain click does. */
+- (BOOL)openURLString:(NSString *)url forClick:(NSEvent *)e;
 - (void)addToDock:(id)sender;       /* File → Add to Dock… (WebApp.h) */
 - (void)openInBrowser:(id)sender;   /* a web app's Open in Browser */
 

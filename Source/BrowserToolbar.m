@@ -96,6 +96,9 @@ static NSString *const kSearch = @"BrowserSearch";
 
 - (void)_goToHistoryItem:(id)sender
 {
+    if ([self openURLString:[[sender representedObject] URLString] forClick:[NSApp currentEvent]]) {
+        return;
+    }
     [[[self _currentWebView] backForwardList] goToItem:[sender representedObject]];
 }
 
@@ -264,6 +267,15 @@ static NSString *const kSearch = @"BrowserSearch";
 
 - (void)_navigate:(id)sender
 {
+    WebBackForwardList *list = [[self _currentWebView] backForwardList];
+    NSArray *next = [sender selectedSegment] == 0 ? [list backListWithLimit:1]
+                                                  : [list forwardListWithLimit:1];
+
+    /* Command-Back: the page behind, in a new tab; this one stays. */
+    if ([next count] && [self openURLString:[[next objectAtIndex:0] URLString]
+                                   forClick:[NSApp currentEvent]]) {
+        return;
+    }
     if ([sender selectedSegment] == 0) {
         [self goBack:sender];
     } else {

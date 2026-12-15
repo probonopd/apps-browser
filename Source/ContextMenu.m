@@ -363,19 +363,44 @@ static NSMenu *menuFor(WebView *w, NSDictionary *info)
     [self _askHover];
 }
 
-/* ⌘-click on a link: a new tab, behind this one; the page doesn't see the
- * click. Anywhere else the click goes to the page as usual. */
+/* Command-click on a link, or a middle click: a new tab, behind this one
+ * (in front with Shift); the page doesn't see the click. Anywhere else the
+ * click goes to the page as usual. */
+- (BOOL)_openLinkForClick:(NSEvent *)e
+{
+    NSString *link = [[self _elementAt:e waitForClick:NO] objectForKey:@"link"];
+
+    if (![link length] || ![controllerOf(self) openURLString:link forClick:e]) {
+        return NO;
+    }
+    _swallowMouseUp = YES;
+    return YES;
+}
+
 - (void)mouseDown:(NSEvent *)e
 {
-    if (([e modifierFlags] & NSCommandKeyMask) && [e clickCount] == 1) {
-        NSString *link = [[self _elementAt:e waitForClick:NO] objectForKey:@"link"];
-        if ([link length]) {
-            _swallowMouseUp = YES;
-            openInNewTab(self, link, NO);
-            return;
-        }
+    if (([e modifierFlags] & (NSCommandKeyMask | NSAlternateKeyMask)) && [e clickCount] == 1
+        && [self _openLinkForClick:e]) {
+        return;
     }
     [super mouseDown:e];
+}
+
+- (void)otherMouseDown:(NSEvent *)e
+{
+    if ([e buttonNumber] == 2 && [self _openLinkForClick:e]) {
+        return;
+    }
+    [super otherMouseDown:e];
+}
+
+- (void)otherMouseUp:(NSEvent *)e
+{
+    if (_swallowMouseUp) {
+        _swallowMouseUp = NO;
+        return;
+    }
+    [super otherMouseUp:e];
 }
 
 - (void)mouseUp:(NSEvent *)e

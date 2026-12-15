@@ -335,13 +335,19 @@ static const CGFloat kCaptureDot = 8.0;
     }
 }
 
-/* A middle click closes a tab, as in other browsers. */
+/* A middle click closes a tab, and on the strip beside the tabs opens a
+ * new one, as in other browsers. */
 - (void)otherMouseUp:(NSEvent *)e
 {
     NSInteger i = [self tabAtPoint:[self convertPoint:[e locationInWindow] fromView:nil]];
 
-    if ([e buttonNumber] == 2 && i >= 0) {
+    if ([e buttonNumber] != 2) {
+        return;
+    }
+    if (i >= 0) {
         [_controller closeBrowserTab:[self tabAt:i]];
+    } else {
+        [_controller newTab:nil];
     }
 }
 

@@ -289,11 +289,42 @@ static NSMutableArray *sWindows = nil;
 - (void)goBack:(id)sender    { (void)sender; [[self _currentWebView] goBack:nil]; }
 - (void)goForward:(id)sender { (void)sender; [[self _currentWebView] goForward:nil]; }
 
+- (BOOL)openURLString:(NSString *)url forClick:(NSEvent *)e
+{
+    NSUInteger m = [e modifierFlags];
+    BOOL middle = ([e type] == NSOtherMouseDown || [e type] == NSOtherMouseUp)
+                  && [e buttonNumber] == 2;
+    BrowserTab *current = [self _currentTab], *tab;
+
+    if (![url length]) {
+        return NO;
+    }
+    if (m & NSAlternateKeyMask) {
+        BrowserWindowController *c = _private ? [BrowserWindowController openNewPrivateWindow]
+                                              : [BrowserWindowController openNewWindowWithURL:nil];
+        [c loadURLString:url];
+        return YES;
+    }
+    if (!(m & NSCommandKeyMask) && !middle) {
+        return NO;
+    }
+    tab = [self newTabReturningTab];
+    [tab loadURLString:url];
+    if (!(m & NSShiftKeyMask) && current) {
+        [_tabView selectTabViewItem:[current tabViewItem]];
+    }
+    return YES;
+}
+
 - (void)reloadOrStop:(id)sender
 {
     (void)sender;
     WebView *w = [self _currentWebView];
     if (!w) return;
+    /* Command-Reload: the page again, in a new tab. */
+    if (![w isLoading] && [self openURLString:[w mainFrameURL] forClick:[NSApp currentEvent]]) {
+        return;
+    }
     if ([w isLoading]) [w stopLoading:nil];
     else               [w reload:nil];
 }
