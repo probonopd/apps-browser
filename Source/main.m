@@ -172,6 +172,19 @@ static NSMenu *buildWebAppMenu(void)
     [BrowserWindowController openNewWindowWithURL:file];
     return YES;
 }
+/* A link opened through NSWorkspace from another application: the URL
+ * Browser was launched for (-GSOpenURL) is already open as the start URL;
+ * while Browser runs, every other one gets a window of its own, as a file
+ * does. */
+- (BOOL)application:(NSApplication *)app openURL:(NSURL *)url
+{
+    (void)app;
+    if ([[url absoluteString] isEqualToString:_startURL]) {
+        return YES;
+    }
+    [BrowserWindowController openNewWindowWithURL:[url absoluteString]];
+    return YES;
+}
 - (void)setShotPath:(NSString *)p { _shotPath = [p copy]; _headless = YES; }
 
 - (void)openFirstWindow
@@ -413,6 +426,10 @@ int main(int argc, const char **argv)
     for (int i = 1; i < argc; i++) {
         if (!strcmp(argv[i], "--snapshot") && i + 1 < argc) {
             shot = [NSString stringWithUTF8String:argv[++i]];
+        } else if (!strcmp(argv[i], "-GSOpenURL") && i + 1 < argc) {
+            /* NSWorkspace launches Browser this way for a link; it opens
+               in the first window rather than in one of its own beside it. */
+            url = [NSString stringWithUTF8String:argv[++i]];
         } else if (argv[i][0] == '-' && i + 1 < argc) {
             /* -Key value sets a default for this run (-GSScaleFactor 2):
                GNUstep reads the pair itself, neither is a page to open. */

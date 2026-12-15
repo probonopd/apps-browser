@@ -17,6 +17,7 @@
 #import "BrowserTab.h"
 #import "AppearanceMetrics.h"
 #import "SheetControls.h"
+#import "DefaultBrowser.h"
 #import <WebKit/WebKit.h>
 
 static const CGFloat kWidth = 500.0;          /* METRICS: the narrowest window */
@@ -31,6 +32,8 @@ static const CGFloat kPaneInset = 16.0;
     NSTextField *_homepage;
     NSPopUpButton *_engine;
     NSButton *_restore;
+    NSButton *_makeDefault;
+    NSTextField *_isDefault;
     NSButton *_tracking;
     NSButton *_autoplay;
     NSButton *_codes;
@@ -114,9 +117,13 @@ static const CGFloat kPaneInset = 16.0;
 - (id)init
 {
     NSUserDefaults *ud = [NSUserDefaults standardUserDefaults];
-    /* Tall enough for the fullest tab, Privacy: five check boxes and a
-       button under a row label, inside the pane's insets. */
-    const CGFloat paneHeight = kPaneInset + 5 * METRICS_RADIO_BUTTON_LINE_SPACING + kRowGap
+    /* Tall enough for the fullest tab, General: a field with a button
+       under it, a pop-up, a check box and the default browser row, inside
+       the pane's insets. */
+    const CGFloat paneHeight = kPaneInset + METRICS_TEXT_INPUT_FIELD_HEIGHT + kRowGap
+                               + METRICS_BUTTON_HEIGHT + METRICS_SPACE_16
+                               + METRICS_TEXT_INPUT_FIELD_HEIGHT + METRICS_SPACE_16
+                               + METRICS_RADIO_BUTTON_LINE_SPACING + METRICS_SPACE_16
                                + METRICS_BUTTON_HEIGHT + kPaneInset;
     NSRect content = NSMakeRect(0, 0, kWidth, 400);
     NSTabView *tabs;
@@ -172,6 +179,14 @@ static const CGFloat kPaneInset = 16.0;
     [self _label:@"At launch:"];
     _restore = [self _checkbox:@"Reopen windows and tabs from last time"
                         action:@selector(restoreChanged:)];
+    _y -= METRICS_RADIO_BUTTON_LINE_SPACING + METRICS_SPACE_16;
+    [self _label:@"Default browser:"];
+    /* One or the other shows, in the same place: the button while some
+       other application opens web links. */
+    _makeDefault = [[self _button:@"Make Browser the Default" action:@selector(makeDefault:)] retain];
+    _isDefault = [[self _label:@"Browser opens web links and pages."] retain];
+    [_isDefault setFrame:[self _controlFrameWithHeight:METRICS_TEXT_INPUT_FIELD_HEIGHT width:0]];
+    [_isDefault setAlignment:NSLeftTextAlignment];
 
     [self _tab:@"Privacy" in:tabs];
     [self _label:@"Privacy:"];
@@ -216,6 +231,7 @@ static const CGFloat kPaneInset = 16.0;
     [_homepage setStringValue:[[NSUserDefaults standardUserDefaults] stringForKey:@"Homepage"]];
     [_engine selectItemWithTitle:SECurrentEngineName()];
     [_restore setState:BSRestoresSession() ? NSOnState : NSOffState];
+    [self _showDefaultBrowser];
     [_tracking setState:PRPreventsCrossSiteTracking() ? NSOnState : NSOffState];
     [_thirdPartyCookies setState:PRBlocksThirdPartyCookies() ? NSOnState : NSOffState];
     [_doNotTrack setState:PRSendsDoNotTrack() ? NSOnState : NSOffState];
@@ -264,6 +280,21 @@ static const CGFloat kPaneInset = 16.0;
 - (void)engineChosen:(id)sender
 {
     SESetCurrentEngineName([sender titleOfSelectedItem]);
+}
+
+- (void)_showDefaultBrowser
+{
+    BOOL isDefault = DBIsDefaultBrowser();
+
+    [_makeDefault setHidden:isDefault];
+    [_isDefault setHidden:!isDefault];
+}
+
+- (void)makeDefault:(id)sender
+{
+    (void)sender;
+    DBMakeDefaultBrowser();
+    [self _showDefaultBrowser];
 }
 
 - (void)restoreChanged:(id)sender

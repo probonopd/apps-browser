@@ -1,0 +1,20 @@
+{
+    /* Lets NSWorkspace (and so Workspace and every other application)
+       open web links and HTML files with Browser; make_services collects
+       these when Browser is installed. */
+    CFBundleURLTypes = (
+        {
+            CFBundleURLName = "Web address";
+            CFBundleTypeRole = Viewer;
+            CFBundleURLSchemes = (http, https);
+        }
+    );
+    NSTypes = (
+        {
+            NSName = "html";
+            NSHumanReadableName = "Web page";
+            NSRole = Viewer;
+            NSUnixExtensions = (html, htm, xhtml);
+        }
+    );
+}

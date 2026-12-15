@@ -1,0 +1,47 @@
+#!/usr/bin/env run_uitest
+# Browser: made the default browser in Preferences, it opens web links and
+# HTML files that other applications hand to NSWorkspace.
+#
+# Run with: run_uitest Tests/default-browser.uitest (Browser installed in SYSTEM)
+
+# TextEdit stands for another application the user chose before; their
+# own choices wait aside.
+shell "${testdir}/Fixtures/workspace-state.sh save TextEdit"
+# Browser launched for a link must not bring back this run's windows.
+shell "${testdir}/Fixtures/defaults-state.sh save RestoreSession"
+shell "defaults write Browser RestoreSession NO"
+shell "${testdir}/Fixtures/serve.sh ${testdir}/Fixtures/link.html 8780 >/dev/null 2>&1 &"
+shell "/System/Applications/Browser.app/Browser >/dev/null 2>&1 &"
+wait 5s
+target application "Browser"
+wait until window "New Tab" timeout 30s
+
+select menu "Browser/Preferences…" and wait until window "Preferences" timeout 10s
+wait until button "Make Browser the Default" timeout 5s
+click button "Make Browser the Default" in window "Preferences"
+wait until text "Browser opens web links and pages." timeout 5s
+shell "grep -q Browser $(gnustep-config --variable=GNUSTEP_USER_LIBRARY)/Services/.GNUstepURLPrefs"
+shell "grep -q Browser $(gnustep-config --variable=GNUSTEP_USER_LIBRARY)/Services/.GNUstepExtPrefs"
+
+# A link from another application, while Browser runs.
+shell "gopen http://127.0.0.1:8780/link.html >/dev/null 2>&1"
+wait until window "Link page" timeout 20s
+# A page from Workspace.
+shell "gopen ${testdir}/Fixtures/zoom.html >/dev/null 2>&1"
+wait until window "Zoom" timeout 20s
+
+select menu "Browser/Quit Browser"
+wait until not exists application "Browser" timeout 20s
+
+# A link that launches Browser opens in its first window, not beside it.
+shell "gopen http://127.0.0.1:8780/link.html >/dev/null 2>&1"
+wait 5s
+target application "Browser"
+wait until window "Link page" timeout 30s
+shell "! /System/Library/Tools/drive_ui --pid $(pgrep -n -x Browser) select --text 'New Tab' --class NSWindow >/dev/null 2>&1"
+select menu "Browser/Quit Browser"
+wait until not exists application "Browser" timeout 20s
+
+shell "pkill -f Fixtures/serve"
+shell "${testdir}/Fixtures/workspace-state.sh restore"
+shell "${testdir}/Fixtures/defaults-state.sh restore"
