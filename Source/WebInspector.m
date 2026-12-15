@@ -5,6 +5,7 @@
  */
 
 #import "WebInspector.h"
+#import "URLFetch.h"
 #include <arpa/inet.h>
 #include <errno.h>
 #include <netinet/in.h>
@@ -129,7 +130,7 @@ static NSString *WILookUp(NSString *list, NSString *url, NSString *title)
 - (void)run
 {
     NSAutoreleasePool *pool = [NSAutoreleasePool new];
-    NSData *data = [NSData dataWithContentsOfURL:[NSURL URLWithString:WIListURL()]];
+    NSData *data = UFDataAtURL([NSURL URLWithString:WIListURL()]);
     NSString *list = data ? [[[NSString alloc] initWithData:data
                                                    encoding:NSUTF8StringEncoding] autorelease]
                           : nil;

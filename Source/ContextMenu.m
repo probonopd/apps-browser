@@ -4,6 +4,7 @@
  */
 
 #import "ContextMenu.h"
+#import "URLFetch.h"
 #import "BrowserWindowController.h"
 #import "BrowserTab.h"
 #import "BrowserFeatures.h"
@@ -152,7 +153,7 @@ static NSString *shortText(NSString *s, NSUInteger max)
 - (void)_fetchImage:(NSString *)url
 {
     NSAutoreleasePool *pool = [NSAutoreleasePool new];
-    NSData *d = [NSData dataWithContentsOfURL:[NSURL URLWithString:url]];
+    NSData *d = UFDataAtURL([NSURL URLWithString:url]);
     [self performSelectorOnMainThread:@selector(_putImage:) withObject:d waitUntilDone:NO];
     [pool release];
 }
