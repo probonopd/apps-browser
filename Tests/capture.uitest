@@ -43,4 +43,4 @@ click button "Done" in window "127.0.0.1"
 
 select menu "Browser/Quit Browser"
 wait until not exists application "Browser" timeout 20s
-shell "pkill -f Fixtures/serve.sh"
+shell "pkill -f Fixtures/serve"

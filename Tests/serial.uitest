@@ -39,4 +39,4 @@ wait until window "Serial refused: NotFoundError" timeout 10s
 
 select menu "Browser/Quit Browser"
 wait until not exists application "Browser" timeout 20s
-shell "pkill -f Fixtures/serve.sh"
+shell "pkill -f Fixtures/serve"

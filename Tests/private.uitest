@@ -23,4 +23,4 @@ wait until window "Storage empty (Private)" timeout 15s
 
 select menu "Browser/Quit Browser"
 wait until not exists application "Browser" timeout 20s
-shell "pkill -f Fixtures/serve.sh"
+shell "pkill -f Fixtures/serve"

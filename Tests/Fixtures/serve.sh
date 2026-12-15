@@ -6,15 +6,15 @@
 #
 # Serves one file over HTTP on 127.0.0.1, to every request, until killed:
 # permissions are only asked for pages from a host, never for files.
-#
-# Needs an nc that has -N (OpenBSD's, as in the BSDs and netcat-openbsd):
-# without it the connection stays open and the page never finishes loading.
+# The server is serve.c, built here on first use.
 #
 # usage: serve.sh <file> <port>
 
-while :; do
-	{
-		printf 'HTTP/1.0 200 OK\r\nContent-Type: text/html\r\nConnection: close\r\n\r\n'
-		cat "$1"
-	} | nc -N -l 127.0.0.1 "$2" >/dev/null
-done
+here=$(cd "$(dirname "$0")" && pwd)
+bin=$here/serve
+if [ ! -x "$bin" ] || [ "$here/serve.c" -nt "$bin" ]; then
+	# The compiler GNUstep was set up with: not every system has a cc.
+	cc=$(gnustep-config --variable=CC) || exit 1
+	$cc -O2 -Wall -o "$bin" "$here/serve.c" || exit 1
+fi
+exec "$bin" "$1" "$2"

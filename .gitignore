@@ -4,3 +4,4 @@ derived_src/
 WebKitBundle/stage/
 WebKitBundle/download/
 Tests/*/Source/
+Tests/Fixtures/serve

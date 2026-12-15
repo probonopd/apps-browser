@@ -1,0 +1,89 @@
+/*
+ * Copyright (c) 2026 Simon Peter
+ *
+ * SPDX-License-Identifier: BSD-2-Clause
+ */
+
+/* Serves one file over HTTP on 127.0.0.1, to every request, until killed.
+ * A browser opens several connections at once (one ahead of need, one for
+ * the site icon); this keeps listening while it answers, so none of them
+ * is refused, as with nc restarted after each connection.
+ *
+ * usage: serve <file> <port> */
+#include <netinet/in.h>
+#include <arpa/inet.h>
+#include <sys/socket.h>
+#include <signal.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+#include <unistd.h>
+
+static void answer(int c, const char *path)
+{
+    static const char head[] =
+        "HTTP/1.0 200 OK\r\nContent-Type: text/html\r\nConnection: close\r\n\r\n";
+    char buf[4096];
+    size_t n, seen = 0;
+    FILE *f;
+
+    /* Read the request up to its blank line before answering. */
+    while (seen < sizeof(buf) - 1) {
+        ssize_t r = read(c, buf + seen, sizeof(buf) - 1 - seen);
+        if (r <= 0) {
+            return;
+        }
+        seen += (size_t)r;
+        buf[seen] = 0;
+        if (strstr(buf, "\r\n\r\n") || strstr(buf, "\n\n")) {
+            break;
+        }
+    }
+    if (write(c, head, sizeof(head) - 1) < 0) {
+        return;
+    }
+    f = fopen(path, "rb");
+    if (!f) {
+        return;
+    }
+    while ((n = fread(buf, 1, sizeof(buf), f)) > 0) {
+        if (write(c, buf, n) < 0) {
+            break;
+        }
+    }
+    fclose(f);
+}
+
+int main(int argc, char **argv)
+{
+    struct sockaddr_in a;
+    int s, one = 1;
+
+    if (argc != 3) {
+        fprintf(stderr, "usage: %s <file> <port>\n", argv[0]);
+        return 2;
+    }
+    signal(SIGPIPE, SIG_IGN);
+    s = socket(AF_INET, SOCK_STREAM, 0);
+    if (s < 0) {
+        perror("socket");
+        return 1;
+    }
+    setsockopt(s, SOL_SOCKET, SO_REUSEADDR, &one, sizeof(one));
+    memset(&a, 0, sizeof(a));
+    a.sin_family = AF_INET;
+    a.sin_port = htons((unsigned short)atoi(argv[2]));
+    a.sin_addr.s_addr = htonl(INADDR_LOOPBACK);
+    if (bind(s, (struct sockaddr *)&a, sizeof(a)) < 0 || listen(s, 16) < 0) {
+        perror("bind");
+        return 1;
+    }
+    for (;;) {
+        int c = accept(s, NULL, NULL);
+        if (c < 0) {
+            continue;
+        }
+        answer(c, argv[1]);
+        close(c);
+    }
+}
