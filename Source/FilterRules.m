@@ -1,0 +1,833 @@
+/*
+ * Copyright (c) 2026 Simon Peter
+ *
+ * SPDX-License-Identifier: BSD-2-Clause
+ */
+
+#import "FilterRules.h"
+
+/* The !#if tokens that hold here. Browser runs uBlock Origin's lists on
+ * WebKit, so the filters meant for uBlock Origin on a WebKit browser
+ * apply; filters for the declarative uBO Lite, for HTML filtering or for
+ * other engines do not. */
+static BOOL FRTokenHolds(NSString *token)
+{
+    static NSSet *holding;
+
+    if (!holding) {
+        holding = [[NSSet alloc] initWithObjects:@"ext_ublock", @"env_safari",
+                   @"cap_user_stylesheet", nil];
+    }
+    return [holding containsObject:token];
+}
+
+/* A small parser for !#if expressions: tokens, !, &&, || and parentheses. */
+typedef struct FRExpr {
+    NSScanner *scanner;
+    BOOL failed;
+} FRExpr;
+
+static BOOL FRParseOr(FRExpr *e);
+
+static BOOL FRParseUnary(FRExpr *e)
+{
+    NSScanner *s = e->scanner;
+    NSString *token = nil;
+    static NSCharacterSet *tokenChars;
+
+    if (!tokenChars) {
+        tokenChars = [[NSCharacterSet characterSetWithCharactersInString:
+            @"abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789_"] retain];
+    }
+    if ([s scanString:@"!" intoString:NULL]) {
+        return !FRParseUnary(e);
+    }
+    if ([s scanString:@"(" intoString:NULL]) {
+        BOOL v = FRParseOr(e);
+        if (![s scanString:@")" intoString:NULL]) {
+            e->failed = YES;
+        }
+        return v;
+    }
+    if (![s scanCharactersFromSet:tokenChars intoString:&token]) {
+        e->failed = YES;
+        return NO;
+    }
+    return FRTokenHolds(token);
+}
+
+static BOOL FRParseAnd(FRExpr *e)
+{
+    BOOL v = FRParseUnary(e);
+
+    while (!e->failed && [e->scanner scanString:@"&&" intoString:NULL]) {
+        BOOL w = FRParseUnary(e);
+        v = v && w;
+    }
+    return v;
+}
+
+static BOOL FRParseOr(FRExpr *e)
+{
+    BOOL v = FRParseAnd(e);
+
+    while (!e->failed && [e->scanner scanString:@"||" intoString:NULL]) {
+        BOOL w = FRParseAnd(e);
+        v = v || w;
+    }
+    return v;
+}
+
+/* An expression it cannot read counts as false, as in uBlock Origin. */
+static BOOL FRConditionHolds(NSString *expression)
+{
+    FRExpr e;
+
+    e.scanner = [NSScanner scannerWithString:expression];
+    e.failed = NO;
+    BOOL v = FRParseOr(&e);
+    return !e.failed && [e.scanner isAtEnd] && v;
+}
+
+static BOOL FRIsASCII(NSString *s)
+{
+    return [s canBeConvertedToEncoding:NSASCIIStringEncoding];
+}
+
+static NSString *FREscaped(unichar c)
+{
+    if (strchr(".+?{}()[]\\$^|", c)) {
+        return [NSString stringWithFormat:@"\\%C", c];
+    }
+    return [NSString stringWithFormat:@"%C", c];
+}
+
+/* WebKit's url-filter knows literal characters, ., [classes], the
+ * quantifiers ?, * and +, plain groups, ^ first and $ last; no
+ * alternation, no \d \w \s \b, no {n,m}, no lookaround. */
+static BOOL FRRegexIsSupported(NSString *re)
+{
+    NSUInteger i, n = [re length];
+    BOOL inClass = NO;
+
+    if (!FRIsASCII(re) || n == 0) {
+        return NO;
+    }
+    for (i = 0; i < n; i++) {
+        unichar c = [re characterAtIndex:i];
+
+        if (c == '\\') {
+            if (i + 1 >= n) {
+                return NO;
+            }
+            i++;
+            c = [re characterAtIndex:i];
+            if (isalnum(c)) {
+                return NO;   /* \d, \w, \b, \1 and friends */
+            }
+            continue;
+        }
+        if (inClass) {
+            if (c == ']') {
+                inClass = NO;
+            }
+            continue;
+        }
+        switch (c) {
+        case '[':
+            inClass = YES;
+            break;
+        case '|': case '{': case '}':
+            return NO;
+        case '(':
+            if (i + 1 < n && [re characterAtIndex:i + 1] == '?') {
+                return NO;
+            }
+            break;
+        case '^':
+            if (i != 0) {
+                return NO;
+            }
+            break;
+        case '$':
+            if (i != n - 1) {
+                return NO;
+            }
+            break;
+        default:
+            break;
+        }
+    }
+    return !inClass;
+}
+
+static NSString *const kHostStart = @"^[^:]+:(//)?([^/]+\\.)?";
+static NSString *const kSeparator = @"[^a-zA-Z0-9_.%-]";
+static NSString *const kSeparatorOrEnd = @"([^a-zA-Z0-9_.%-].*)?$";
+
+NSString *FRURLFilterForPattern(NSString *pattern)
+{
+    NSMutableString *out = [NSMutableString string];
+    NSUInteger i, n;
+    BOOL endAnchor = NO;
+
+    if ([pattern length] > 2 && [pattern hasPrefix:@"/"] && [pattern hasSuffix:@"/"]) {
+        NSString *re = [pattern substringWithRange:NSMakeRange(1, [pattern length] - 2)];
+        return FRRegexIsSupported(re) ? re : nil;
+    }
+    if (!FRIsASCII(pattern)) {
+        return nil;
+    }
+    if ([pattern hasPrefix:@"||"]) {
+        [out appendString:kHostStart];
+        pattern = [pattern substringFromIndex:2];
+    } else if ([pattern hasPrefix:@"|"]) {
+        [out appendString:@"^"];
+        pattern = [pattern substringFromIndex:1];
+    }
+    if ([pattern hasSuffix:@"|"]) {
+        endAnchor = YES;
+        pattern = [pattern substringToIndex:[pattern length] - 1];
+    }
+    while ([pattern hasPrefix:@"*"] && [out length] == 0) {
+        pattern = [pattern substringFromIndex:1];
+    }
+    while ([pattern hasSuffix:@"*"] && !endAnchor) {
+        pattern = [pattern substringToIndex:[pattern length] - 1];
+    }
+    n = [pattern length];
+    for (i = 0; i < n; i++) {
+        unichar c = [pattern characterAtIndex:i];
+
+        if (c == '*') {
+            [out appendString:@".*"];
+        } else if (c == '^') {
+            [out appendString:(i == n - 1 && !endAnchor) ? kSeparatorOrEnd : kSeparator];
+        } else {
+            [out appendString:FREscaped(c)];
+        }
+    }
+    if (endAnchor) {
+        [out appendString:@"$"];
+    }
+    if ([out length] == 0) {
+        return @".*";
+    }
+    if ([out isEqualToString:kHostStart] || [out isEqualToString:@"^"]) {
+        return nil;
+    }
+    return out;
+}
+
+/* Resource types by uBlock Origin option name. */
+static NSDictionary *FRTypes(void)
+{
+    static NSDictionary *types;
+
+    if (!types) {
+        types = [[NSDictionary alloc] initWithObjectsAndKeys:
+            @"script", @"script",
+            @"image", @"image",
+            @"style-sheet", @"stylesheet",
+            @"style-sheet", @"css",
+            @"font", @"font",
+            @"media", @"media",
+            @"other", @"object",
+            @"fetch", @"xmlhttprequest",
+            @"fetch", @"xhr",
+            @"websocket", @"websocket",
+            @"ping", @"ping",
+            @"ping", @"beacon",
+            @"child-document", @"subdocument",
+            @"child-document", @"frame",
+            @"top-document", @"document",
+            @"top-document", @"doc",
+            @"popup", @"popup",
+            @"other", @"other",
+            nil];
+    }
+    return types;
+}
+
+static NSArray *FRAllTypes(void)
+{
+    return [NSArray arrayWithObjects:@"child-document", @"image", @"style-sheet", @"script",
+            @"font", @"fetch", @"websocket", @"ping", @"other", @"media", @"svg-document", nil];
+}
+
+/* Options that only say something about the filter, not the request. */
+static BOOL FRIsNoteOption(NSString *name)
+{
+    return [name isEqualToString:@"_"]
+        || [name hasPrefix:@"__"] || [name isEqualToString:@"reason"];
+}
+
+/* "a.com|~b.com" or "a.com,~b.com" into WebKit domains ("*a.com" takes the
+ * subdomains too, as uBlock Origin does). Fails on what WebKit cannot
+ * express: entities (google.*), regular expressions, and lists mixing
+ * included and excluded domains. */
+static BOOL FRParseDomains(NSString *list, NSString *separator,
+                           NSArray **ifDomains, NSArray **unlessDomains)
+{
+    NSMutableArray *yes = [NSMutableArray array], *no = [NSMutableArray array];
+    NSEnumerator *e = [[list componentsSeparatedByString:separator] objectEnumerator];
+    NSString *d;
+
+    while ((d = [e nextObject])) {
+        BOOL negated = [d hasPrefix:@"~"];
+
+        if (negated) {
+            d = [d substringFromIndex:1];
+        }
+        d = [d lowercaseString];
+        if ([d length] == 0 || [d hasSuffix:@".*"] || [d hasPrefix:@"/"] || !FRIsASCII(d)) {
+            continue;
+        }
+        [(negated ? no : yes) addObject:[@"*" stringByAppendingString:d]];
+    }
+    if ([yes count] && [no count]) {
+        return NO;
+    }
+    if (![yes count] && ![no count]) {
+        return NO;
+    }
+    *ifDomains = [yes count] ? yes : nil;
+    *unlessDomains = [no count] ? no : nil;
+    return YES;
+}
+
+static NSDictionary *FRRule(NSDictionary *trigger, NSString *action)
+{
+    return [NSDictionary dictionaryWithObjectsAndKeys:
+            trigger, @"trigger",
+            [NSDictionary dictionaryWithObject:action forKey:@"type"], @"action", nil];
+}
+
+static NSDictionary *FRHideRule(NSDictionary *trigger, NSString *selector)
+{
+    return [NSDictionary dictionaryWithObjectsAndKeys:
+            trigger, @"trigger",
+            [NSDictionary dictionaryWithObjectsAndKeys:@"css-display-none", @"type",
+                selector, @"selector", nil], @"action", nil];
+}
+
+/* uBlock Origin's procedural and HTML filters run its own code in the
+ * page; WebKit only hides by plain CSS. */
+static BOOL FRSelectorIsPlainCSS(NSString *selector)
+{
+    static NSArray *procedural;
+    NSEnumerator *e;
+    NSString *op;
+
+    if (!procedural) {
+        procedural = [[NSArray alloc] initWithObjects:@":has-text(", @":upward(", @":xpath(",
+            @":matches-css", @":min-text-length(", @":watch-attr(", @":remove(", @":style(",
+            @":matches-attr(", @":matches-path(", @":matches-prop(", @":others(",
+            @":remove-attr(", @":remove-class(", @":-abp-", @":if(", @":if-not(",
+            @":contains(", @":matches-media(", @":shadow", @":nth-ancestor(", @":spath(", nil];
+    }
+    if ([selector length] == 0 || [selector hasPrefix:@"+js("] || [selector hasPrefix:@"^"]
+        || !FRIsASCII(selector)) {
+        return NO;
+    }
+    e = [procedural objectEnumerator];
+    while ((op = [e nextObject])) {
+        if ([selector rangeOfString:op].location != NSNotFound) {
+            return NO;
+        }
+    }
+    return YES;
+}
+
+static NSString *FRHostOfHostsLine(NSString *line)
+{
+    NSArray *parts;
+    NSString *host;
+    static NSSet *ignored;
+
+    if (!([line hasPrefix:@"0.0.0.0"] || [line hasPrefix:@"127.0.0.1"] || [line hasPrefix:@"::"])) {
+        return nil;
+    }
+    parts = [[line componentsSeparatedByCharactersInSet:[NSCharacterSet whitespaceCharacterSet]]
+             filteredArrayUsingPredicate:[NSPredicate predicateWithFormat:@"length > 0"]];
+    if ([parts count] < 2) {
+        return nil;
+    }
+    if (!ignored) {
+        ignored = [[NSSet alloc] initWithObjects:@"localhost", @"localhost.localdomain", @"local",
+                   @"broadcasthost", @"0.0.0.0", @"ip6-localhost", @"ip6-loopback", nil];
+    }
+    host = [[parts objectAtIndex:1] lowercaseString];
+    return [ignored containsObject:host] ? @"" : host;
+}
+
+static BOOL FRIsPlainHostname(NSString *line)
+{
+    static NSCharacterSet *notHost;
+
+    if (!notHost) {
+        notHost = [[[NSCharacterSet characterSetWithCharactersInString:
+            @"abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789.-_"] invertedSet] retain];
+    }
+    return [line rangeOfString:@"."].location != NSNotFound
+        && [line rangeOfCharacterFromSet:notHost].location == NSNotFound
+        && ![line hasPrefix:@"."] && ![line hasSuffix:@"."];
+}
+
+@implementation FRRuleSet
+
+- (id)init
+{
+    if ((self = [super init])) {
+        _blocks = [[NSMutableArray alloc] init];
+        _exceptions = [[NSMutableArray alloc] init];
+        _importantBlocks = [[NSMutableArray alloc] init];
+        _blockTexts = [[NSMutableDictionary alloc] init];
+        _badFilters = [[NSMutableSet alloc] init];
+        _genericHide = [[NSMutableArray alloc] init];
+        _specificHide = [[NSMutableArray alloc] init];
+        _hideExceptions = [[NSMutableDictionary alloc] init];
+        _cosmeticExceptions = [[NSMutableArray alloc] init];
+        _documentExceptions = [[NSMutableArray alloc] init];
+    }
+    return self;
+}
+
+- (void)dealloc
+{
+    [_blocks release];
+    [_exceptions release];
+    [_importantBlocks release];
+    [_blockTexts release];
+    [_badFilters release];
+    [_genericHide release];
+    [_specificHide release];
+    [_hideExceptions release];
+    [_cosmeticExceptions release];
+    [_documentExceptions release];
+    [super dealloc];
+}
+
+- (NSUInteger)skippedCount { return _skipped; }
+
+- (NSUInteger)ruleCount
+{
+    return [_blocks count] + [_exceptions count] + [_importantBlocks count] + [_genericHide count] + [_specificHide count]
+        + [_cosmeticExceptions count] + [_documentExceptions count];
+}
+
+- (void)_addHideException:(NSString *)selector domains:(NSArray *)domains
+{
+    NSMutableArray *known = [_hideExceptions objectForKey:selector];
+
+    if ([known isEqual:@""]) {
+        return;
+    }
+    if (!domains) {
+        [_hideExceptions setObject:@"" forKey:selector];
+        return;
+    }
+    if (!known) {
+        known = [NSMutableArray array];
+        [_hideExceptions setObject:known forKey:selector];
+    }
+    [known addObjectsFromArray:domains];
+}
+
+- (BOOL)_addCosmetic:(NSString *)line
+{
+    NSRange sep = [line rangeOfString:@"#"];
+    NSString *hosts, *rest, *selector;
+    NSArray *ifDomains = nil, *unlessDomains = nil;
+    BOOL exception;
+
+    if (sep.location == NSNotFound) {
+        return NO;
+    }
+    hosts = [line substringToIndex:sep.location];
+    rest = [line substringFromIndex:sep.location];
+    if ([rest hasPrefix:@"##"]) {
+        exception = NO;
+        selector = [rest substringFromIndex:2];
+    } else if ([rest hasPrefix:@"#@#"]) {
+        exception = YES;
+        selector = [rest substringFromIndex:3];
+    } else {
+        return YES;   /* #?#, #$#, #%# and their exceptions: not CSS hiding */
+    }
+    selector = [selector stringByTrimmingCharactersInSet:[NSCharacterSet whitespaceCharacterSet]];
+    if (!FRSelectorIsPlainCSS(selector)) {
+        _skipped++;
+        return YES;
+    }
+    if ([hosts length] && !FRParseDomains(hosts, @",", &ifDomains, &unlessDomains)) {
+        _skipped++;
+        return YES;
+    }
+    if (exception) {
+        if (unlessDomains) {
+            _skipped++;   /* "hide only on these" is no exception WebKit can make */
+        } else {
+            [self _addHideException:selector domains:ifDomains];
+        }
+        return YES;
+    }
+    if (!ifDomains && !unlessDomains) {
+        [_genericHide addObject:selector];
+    } else {
+        NSMutableDictionary *trigger = [NSMutableDictionary dictionaryWithObject:@".*"
+                                                                          forKey:@"url-filter"];
+        [trigger setObject:(ifDomains ? ifDomains : unlessDomains)
+                    forKey:(ifDomains ? @"if-domain" : @"unless-domain")];
+        [_specificHide addObject:[NSDictionary dictionaryWithObjectsAndKeys:
+                                  trigger, @"trigger", selector, @"selector", nil]];
+    }
+    return YES;
+}
+
+/* Where a network filter's options start: its last $, unless that is part
+ * of the pattern (a regular expression's end anchor). */
+static NSRange FROptionsSeparator(NSString *line)
+{
+    NSRange r = [line rangeOfString:@"$" options:NSBackwardsSearch];
+
+    if (r.location == NSNotFound) {
+        return r;
+    }
+    if ([line hasPrefix:@"/"]) {
+        NSRange close = [line rangeOfString:@"/" options:NSBackwardsSearch];
+        if (close.location == 0 || close.location > r.location) {
+            return NSMakeRange(NSNotFound, 0);
+        }
+    }
+    return r;
+}
+
+- (void)_addNetwork:(NSString *)line
+{
+    BOOL exception = [line hasPrefix:@"@@"];
+    NSString *body = exception ? [line substringFromIndex:2] : line;
+    NSRange sep = FROptionsSeparator(body);
+    NSString *pattern = sep.location == NSNotFound ? body : [body substringToIndex:sep.location];
+    NSArray *options = sep.location == NSNotFound ? [NSArray array]
+        : [[body substringFromIndex:NSMaxRange(sep)] componentsSeparatedByString:@","];
+    NSMutableArray *types = [NSMutableArray array], *notTypes = [NSMutableArray array];
+    NSMutableArray *toHosts = nil;
+    NSMutableArray *kept = [NSMutableArray array];
+    NSMutableDictionary *trigger = [NSMutableDictionary dictionary];
+    NSArray *ifDomains = nil, *unlessDomains = nil;
+    NSString *loadType = nil, *method = nil, *urlFilter, *text;
+    BOOL badFilter = NO, caseSensitive = NO, document = NO, hideOff = NO, redirectOnly = NO;
+    BOOL important = NO;
+    NSEnumerator *e = [options objectEnumerator];
+    NSString *opt;
+
+    while ((opt = [e nextObject])) {
+        NSRange eq = [opt rangeOfString:@"="];
+        NSString *name = eq.location == NSNotFound ? opt : [opt substringToIndex:eq.location];
+        NSString *value = eq.location == NSNotFound ? nil : [opt substringFromIndex:NSMaxRange(eq)];
+        BOOL negated = [name hasPrefix:@"~"];
+        NSString *bare = negated ? [name substringFromIndex:1] : name;
+        NSString *type = [FRTypes() objectForKey:bare];
+
+        if ([name isEqualToString:@"badfilter"]) {
+            badFilter = YES;
+            continue;
+        }
+        [kept addObject:opt];
+        if (type) {
+            if (exception && !negated && [type isEqualToString:@"top-document"]) {
+                document = YES;
+            } else {
+                [(negated ? notTypes : types) addObject:type];
+            }
+        } else if ([bare isEqualToString:@"all"] && !negated) {
+            /* every type: no resource-type */
+        } else if ([bare isEqualToString:@"third-party"] || [bare isEqualToString:@"3p"]
+                   || [bare isEqualToString:@"strict3p"]) {
+            loadType = negated ? @"first-party" : @"third-party";
+        } else if ([bare isEqualToString:@"first-party"] || [bare isEqualToString:@"1p"]
+                   || [bare isEqualToString:@"strict1p"]) {
+            loadType = negated ? @"third-party" : @"first-party";
+        } else if (([name isEqualToString:@"domain"] || [name isEqualToString:@"from"]) && value) {
+            if (!FRParseDomains(value, @"|", &ifDomains, &unlessDomains)) {
+                _skipped++;
+                return;
+            }
+        } else if ([name isEqualToString:@"to"] && value) {
+            NSArray *yes = nil, *no = nil;
+            if (!FRParseDomains(value, @"|", &yes, &no) || no) {
+                _skipped++;
+                return;
+            }
+            toHosts = [NSMutableArray array];
+            NSEnumerator *te = [yes objectEnumerator];
+            NSString *h;
+            while ((h = [te nextObject])) {
+                [toHosts addObject:[h substringFromIndex:1]];
+            }
+        } else if ([name isEqualToString:@"match-case"]) {
+            caseSensitive = YES;
+        } else if ([name isEqualToString:@"method"] && value
+                   && [value rangeOfString:@"|"].location == NSNotFound && ![value hasPrefix:@"~"]) {
+            method = [value lowercaseString];
+        } else if (([name isEqualToString:@"redirect"] || [name isEqualToString:@"empty"]
+                    || [name isEqualToString:@"mp4"]) && !exception) {
+            /* blocked here; WebKit has no replacement resources to give */
+        } else if ([name isEqualToString:@"redirect-rule"]) {
+            redirectOnly = YES;
+        } else if (exception && ([name isEqualToString:@"elemhide"] || [name isEqualToString:@"ehide"]
+                                 || [name isEqualToString:@"generichide"]
+                                 || [name isEqualToString:@"ghide"])) {
+            hideOff = YES;
+        } else if ([name isEqualToString:@"important"]) {
+            important = YES;
+        } else if (FRIsNoteOption(name)) {
+            /* nothing to do */
+        } else {
+            _skipped++;   /* rewrites requests, or unknown: leave it to the page */
+            return;
+        }
+    }
+    if (redirectOnly) {
+        _skipped++;
+        return;
+    }
+
+    text = [NSString stringWithFormat:@"%@%@%@%@", exception ? @"@@" : @"", pattern,
+            [kept count] ? @"$" : @"", [kept componentsJoinedByString:@","]];
+    if (badFilter) {
+        [_badFilters addObject:text];
+        return;
+    }
+
+    if (toHosts) {
+        if (!([pattern length] == 0 || [pattern isEqualToString:@"*"]) || [toHosts count] != 1) {
+            _skipped++;
+            return;
+        }
+        pattern = [NSString stringWithFormat:@"||%@^", [toHosts objectAtIndex:0]];
+    }
+    urlFilter = FRURLFilterForPattern(pattern);
+    if (!urlFilter) {
+        _skipped++;
+        return;
+    }
+
+    if (document || hideOff) {
+        NSMutableDictionary *t = [NSMutableDictionary dictionaryWithObject:@".*" forKey:@"url-filter"];
+        NSDictionary *rule;
+
+        [t setObject:[NSArray arrayWithObject:urlFilter] forKey:@"if-top-url"];
+        rule = FRRule(t, @"ignore-previous-rules");
+        if (document) {
+            [_documentExceptions addObject:rule];
+        } else {
+            [_cosmeticExceptions addObject:rule];
+        }
+        [_blockTexts setObject:rule forKey:text];
+        return;
+    }
+
+    [trigger setObject:urlFilter forKey:@"url-filter"];
+    if (caseSensitive) {
+        [trigger setObject:[NSNumber numberWithBool:YES] forKey:@"url-filter-is-case-sensitive"];
+    }
+    if ([notTypes count] && ![types count]) {
+        [types addObjectsFromArray:FRAllTypes()];
+        [types removeObjectsInArray:notTypes];
+    }
+    if ([types count]) {
+        [trigger setObject:types forKey:@"resource-type"];
+    } else if ([notTypes count]) {
+        _skipped++;
+        return;
+    }
+    if (loadType) {
+        [trigger setObject:[NSArray arrayWithObject:loadType] forKey:@"load-type"];
+    }
+    if (ifDomains) {
+        [trigger setObject:ifDomains forKey:@"if-domain"];
+    } else if (unlessDomains) {
+        [trigger setObject:unlessDomains forKey:@"unless-domain"];
+    }
+    if (method) {
+        [trigger setObject:method forKey:@"request-method"];
+    }
+
+    {
+        NSDictionary *rule = FRRule(trigger, exception ? @"ignore-previous-rules" : @"block");
+
+        /* WebKit lets a rule after an exception apply again, which is how
+         * $important wins over exceptions in uBlock Origin. */
+        [(exception ? _exceptions : important ? _importantBlocks : _blocks) addObject:rule];
+        [_blockTexts setObject:rule forKey:text];
+    }
+}
+
+- (void)_addLine:(NSString *)line
+{
+    NSString *host;
+
+    if ([line length] == 0 || [line hasPrefix:@"!"] || [line hasPrefix:@"["]) {
+        return;
+    }
+    if ([line hasPrefix:@"#"] && !([line hasPrefix:@"##"] || [line hasPrefix:@"#@#"]
+                                    || [line hasPrefix:@"#?#"] || [line hasPrefix:@"#$#"]
+                                    || [line hasPrefix:@"#%#"] || [line hasPrefix:@"#@"])) {
+        return;   /* a comment in a hosts file */
+    }
+    host = FRHostOfHostsLine(line);
+    if (host) {
+        if ([host length]) {
+            [self _addNetwork:[NSString stringWithFormat:@"||%@^", host]];
+        }
+        return;
+    }
+    if (FRIsPlainHostname(line)) {
+        [self _addNetwork:[NSString stringWithFormat:@"||%@^", [line lowercaseString]]];
+        return;
+    }
+    {
+        NSRange hash = [line rangeOfString:@"#"];
+        NSRange slash = [line rangeOfString:@"/"];
+        NSRange dollar = [line rangeOfString:@"$"];
+
+        if (hash.location != NSNotFound && hash.location + 1 < [line length]
+            && strchr("#@?$%", [line characterAtIndex:hash.location + 1])
+            && (slash.location == NSNotFound || slash.location > hash.location)
+            && (dollar.location == NSNotFound || dollar.location > hash.location)
+            && ![line hasPrefix:@"|"] && ![line hasPrefix:@"@@"]) {
+            [self _addCosmetic:line];
+            return;
+        }
+    }
+    [self _addNetwork:line];
+}
+
+- (void)addFilterList:(NSString *)text
+{
+    NSArray *lines = [text componentsSeparatedByCharactersInSet:[NSCharacterSet newlineCharacterSet]];
+    NSMutableArray *active = [NSMutableArray arrayWithObject:[NSNumber numberWithBool:YES]];
+    NSCharacterSet *space = [NSCharacterSet whitespaceCharacterSet];
+    NSEnumerator *e = [lines objectEnumerator];
+    NSString *line;
+
+    while ((line = [e nextObject])) {
+        BOOL on = [[active lastObject] boolValue];
+
+        line = [line stringByTrimmingCharactersInSet:space];
+        if ([line hasPrefix:@"!#if "]) {
+            BOOL holds = FRConditionHolds([[line substringFromIndex:5] stringByTrimmingCharactersInSet:space]);
+            [active addObject:[NSNumber numberWithBool:on && holds]];
+            continue;
+        }
+        if ([line hasPrefix:@"!#else"]) {
+            if ([active count] > 1) {
+                BOOL outer = [[active objectAtIndex:[active count] - 2] boolValue];
+                [active replaceObjectAtIndex:[active count] - 1
+                                  withObject:[NSNumber numberWithBool:outer && !on]];
+            }
+            continue;
+        }
+        if ([line hasPrefix:@"!#endif"]) {
+            if ([active count] > 1) {
+                [active removeLastObject];
+            }
+            continue;
+        }
+        if (on) {
+            [self _addLine:line];
+        }
+    }
+}
+
+- (NSArray *)networkRules
+{
+    NSMutableArray *rules = [NSMutableArray array];
+    NSMutableSet *bad = [NSMutableSet set];
+    NSEnumerator *e = [_badFilters objectEnumerator];
+    NSString *text;
+
+    while ((text = [e nextObject])) {
+        id rule = [_blockTexts objectForKey:text];
+        if (rule) {
+            [bad addObject:[NSValue valueWithNonretainedObject:rule]];
+        }
+    }
+    e = [[NSArray arrayWithObjects:_blocks, _exceptions, _importantBlocks, _documentExceptions, nil]
+            objectEnumerator];
+    NSArray *group;
+    while ((group = (NSArray *)[e nextObject])) {
+        NSEnumerator *re = [group objectEnumerator];
+        id rule;
+        while ((rule = [re nextObject])) {
+            if (![bad containsObject:[NSValue valueWithNonretainedObject:rule]]) {
+                [rules addObject:rule];
+            }
+        }
+    }
+    return rules;
+}
+
+- (NSArray *)cosmeticRules
+{
+    NSMutableArray *rules = [NSMutableArray array];
+    NSMutableSet *seen = [NSMutableSet set];
+    NSDictionary *everywhere = [NSDictionary dictionaryWithObject:@".*" forKey:@"url-filter"];
+    NSEnumerator *e = [_genericHide objectEnumerator];
+    NSString *selector;
+    NSDictionary *hide;
+
+    while ((selector = [e nextObject])) {
+        id except = [_hideExceptions objectForKey:selector];
+
+        if ([seen containsObject:selector] || [except isEqual:@""]) {
+            continue;
+        }
+        [seen addObject:selector];
+        if (except) {
+            NSMutableDictionary *t = [[everywhere mutableCopy] autorelease];
+            NSMutableArray *unless = [NSMutableArray array];
+            NSEnumerator *de = [except objectEnumerator];
+            NSString *d;
+            while ((d = [de nextObject])) {
+                if (![unless containsObject:d]) {
+                    [unless addObject:d];
+                }
+            }
+            [t setObject:unless forKey:@"unless-domain"];
+            [rules addObject:FRHideRule(t, selector)];
+        } else {
+            [rules addObject:FRHideRule(everywhere, selector)];
+        }
+    }
+    e = [_specificHide objectEnumerator];
+    while ((hide = [e nextObject])) {
+        NSDictionary *trigger = [hide objectForKey:@"trigger"];
+        id except;
+
+        selector = [hide objectForKey:@"selector"];
+        except = [_hideExceptions objectForKey:selector];
+        if ([except isEqual:@""]) {
+            continue;
+        }
+        if (except && [trigger objectForKey:@"if-domain"]) {
+            NSMutableArray *domains = [[[trigger objectForKey:@"if-domain"] mutableCopy] autorelease];
+            NSMutableDictionary *t = [[trigger mutableCopy] autorelease];
+
+            [domains removeObjectsInArray:except];
+            if (![domains count]) {
+                continue;
+            }
+            [t setObject:domains forKey:@"if-domain"];
+            trigger = t;
+        }
+        [rules addObject:FRHideRule(trigger, selector)];
+    }
+    [rules addObjectsFromArray:_cosmeticExceptions];
+    [rules addObjectsFromArray:_documentExceptions];
+    return rules;
+}
+
+@end

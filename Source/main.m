@@ -14,6 +14,7 @@
 #import "Preferences.h"
 #import "Session.h"
 #import "Privacy.h"
+#import "ContentBlocking.h"
 #import "SiteData.h"
 #import "WebsitesWindow.h"
 
@@ -430,6 +431,7 @@ int main(int argc, const char **argv)
        inspector asks for the system font and keeps Inter. */
     [[WebPreferences standardPreferences] setSansSerifFontFamily:@"Helvetica"];
     PRApplyPrivacySettings();
+    CBStart();
 
     [app setMainMenu:WAIsWebApp() ? buildWebAppMenu() : buildMenu()];
     if (!WAIsWebApp()) BHInstallMenus([app mainMenu]);   /* Bookmarks, History */

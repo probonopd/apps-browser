@@ -1,0 +1,36 @@
+#!/usr/bin/env run_uitest
+# Browser: content blocking with a filter list of the user's own, in
+# uBlock Origin's syntax: a request is blocked and an element hidden.
+# The built-in lists are turned off for the run, so no network is needed.
+#
+# Run with: run_uitest Tests/blocking.uitest (Browser installed in SYSTEM)
+
+shell "${testdir}/Fixtures/serve.sh ${testdir}/Fixtures/blocking.html 8766 >/dev/null 2>&1 &"
+# The user's lists and compiled rules are put aside and restored at the
+# end, so the run costs no download or rebuild afterwards.
+shell "${testdir}/Fixtures/filter-state.sh save"
+shell "/System/Applications/Browser.app/Browser -RestoreSession NO -BlockContent YES -FilterListsOn '{ublock-filters = NO; ublock-badware = NO; ublock-privacy = NO; ublock-quick-fixes = NO; ublock-unbreak = NO; easylist = NO; adguard-generic = NO; easyprivacy = NO; block-lan = NO; urlhaus-1 = NO; curben-phishing = NO; plowe-0 = NO; dpollock-0 = NO; fanboy-cookiemonster = NO; ublock-cookies-easylist = NO; fanboy-social = NO; easylist-chat = NO; easylist-newsletters = NO; easylist-notifications = NO; easylist-annoyances = NO; ublock-annoyances = NO;}' -CustomFilterLists '(file://${testdir}/Fixtures/blocking-list.txt)' >/dev/null 2>&1 &"
+wait 5s
+target application "Browser"
+wait until window "New Tab" timeout 30s
+
+select menu "Browser/Preferences…" and wait until window "Preferences" timeout 10s
+assert checkbox "Block ads, trackers and malware" checked
+click button "Filter Lists…" in window "Preferences"
+wait until window "Filter Lists" timeout 10s
+wait until textfield "2 rules from 1 list in force." in window "Filter Lists" timeout 60s
+# Open Location acts on a browser window: the panels go first.
+click titlebar "Filter Lists" close
+wait until not exists window "Filter Lists" timeout 5s
+click titlebar "Preferences" close
+wait until not exists window "Preferences" timeout 5s
+
+select menu "File/Open Location…"
+shell "sleep 0.3; xdotool type --delay 1 'http://127.0.0.1:8766/'"
+press key "Return"
+wait until window "net blocked, ad hidden" timeout 20s
+
+select menu "Browser/Quit Browser"
+wait until not exists application "Browser" timeout 20s
+shell "pkill -f Fixtures/serve"
+shell "${testdir}/Fixtures/filter-state.sh restore"

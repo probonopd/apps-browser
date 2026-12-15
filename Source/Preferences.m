@@ -8,6 +8,8 @@
 #import "SearchEngines.h"
 #import "Session.h"
 #import "Privacy.h"
+#import "ContentBlocking.h"
+#import "FilterListsWindow.h"
 #import "WebsitesWindow.h"
 #import "BrowserWindowController.h"
 #import "BrowserFeatures.h"
@@ -29,6 +31,7 @@ static const CGFloat kRowGap = 8.0;
     NSButton *_tracking;
     NSButton *_autoplay;
     NSButton *_codes;
+    NSButton *_blocking;
     CGFloat _y;   /* the top of the next row, from the panel's bottom */
 }
 @end
@@ -89,7 +92,7 @@ static const CGFloat kRowGap = 8.0;
 - (id)init
 {
     NSUserDefaults *ud = [NSUserDefaults standardUserDefaults];
-    CGFloat height = 370.0;
+    CGFloat height = 460.0;
 
     if (!(self = [super init])) {
         return nil;
@@ -142,6 +145,12 @@ static const CGFloat kRowGap = 8.0;
     _autoplay = [self _checkbox:@"Keep videos quiet until I play them" action:@selector(autoplayChanged:)];
     _y -= METRICS_RADIO_BUTTON_LINE_SPACING + kRowGap;
     [self _button:@"Manage Websites\u2026" action:@selector(manageWebsites:)];
+    _y -= METRICS_BUTTON_HEIGHT + 2 * kRowGap;
+
+    [self _label:@"Content:"];
+    _blocking = [self _checkbox:@"Block ads, trackers and malware" action:@selector(blockingChanged:)];
+    _y -= METRICS_RADIO_BUTTON_LINE_SPACING + kRowGap;
+    [self _button:@"Filter Lists\u2026" action:@selector(showFilterLists:)];
     _y -= METRICS_BUTTON_HEIGHT;
 
     /* The rows decide the height: shrink the panel to them, keeping the
@@ -170,6 +179,7 @@ static const CGFloat kRowGap = 8.0;
     [_tracking setState:PRPreventsCrossSiteTracking() ? NSOnState : NSOffState];
     [_autoplay setState:PRKeepsAutoplayQuiet() ? NSOnState : NSOffState];
     [_codes setState:PRRemovesTrackingCodes() ? NSOnState : NSOffState];
+    [_blocking setState:CBBlocksContent() ? NSOnState : NSOffState];
     [_panel makeKeyAndOrderFront:nil];
 }
 
@@ -232,6 +242,17 @@ static const CGFloat kRowGap = 8.0;
 - (void)autoplayChanged:(id)sender
 {
     PRSetKeepsAutoplayQuiet([sender state] == NSOnState);
+}
+
+- (void)blockingChanged:(id)sender
+{
+    CBSetBlocksContent([sender state] == NSOnState);
+}
+
+- (void)showFilterLists:(id)sender
+{
+    (void)sender;
+    CBShowFilterLists();
 }
 
 - (void)manageWebsites:(id)sender

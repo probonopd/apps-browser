@@ -1,0 +1,28 @@
+/* The filter lists Browser offers, as uBlock Origin offers them (its
+   assets.json): the same lists, the same ones on by default, except that
+   the cookie notice lists are on too, so that consent banners stay out of
+   the way without anyone setting that up. Downloaded at run time from
+   their publishers. */
+(
+  { Identifier = "ublock-filters"; Title = "uBlock filters - Ads"; Group = "uBlock Origin"; URL = "https://ublockorigin.github.io/uAssetsCDN/filters/filters.min.txt"; On = YES; },
+  { Identifier = "ublock-badware"; Title = "uBlock filters - Badware risks"; Group = "uBlock Origin"; URL = "https://ublockorigin.github.io/uAssetsCDN/filters/badware.min.txt"; On = YES; },
+  { Identifier = "ublock-privacy"; Title = "uBlock filters - Privacy"; Group = "uBlock Origin"; URL = "https://ublockorigin.github.io/uAssetsCDN/filters/privacy.min.txt"; On = YES; },
+  { Identifier = "ublock-quick-fixes"; Title = "uBlock filters - Quick fixes"; Group = "uBlock Origin"; URL = "https://ublockorigin.github.io/uAssetsCDN/filters/quick-fixes.min.txt"; On = YES; },
+  { Identifier = "ublock-unbreak"; Title = "uBlock filters - Unbreak"; Group = "uBlock Origin"; URL = "https://ublockorigin.github.io/uAssetsCDN/filters/unbreak.min.txt"; On = YES; },
+  { Identifier = "easylist"; Title = "EasyList"; Group = "Ads"; URL = "https://cdn.jsdelivr.net/gh/uBlockOrigin/uAssetsCDN@main/thirdparties/easylist.txt"; On = YES; },
+  { Identifier = "adguard-generic"; Title = "AdGuard - Ads"; Group = "Ads"; URL = "https://filters.adtidy.org/extension/ublock/filters/2_without_easylist.txt"; On = NO; },
+  { Identifier = "easyprivacy"; Title = "EasyPrivacy"; Group = "Privacy"; URL = "https://cdn.jsdelivr.net/gh/uBlockOrigin/uAssetsCDN@main/thirdparties/easyprivacy.txt"; On = YES; },
+  { Identifier = "block-lan"; Title = "Block Outsider Intrusion into LAN"; Group = "Privacy"; URL = "https://ublockorigin.github.io/uAssetsCDN/filters/lan-block.txt"; On = NO; },
+  { Identifier = "urlhaus-1"; Title = "Online Malicious URL Blocklist"; Group = "Malware"; URL = "https://curbengh.github.io/malware-filter/urlhaus-filter-agh-online.txt"; On = YES; },
+  { Identifier = "curben-phishing"; Title = "Phishing URL Blocklist"; Group = "Malware"; URL = "https://curbengh.github.io/phishing-filter/phishing-filter-agh.txt"; On = NO; },
+  { Identifier = "plowe-0"; Title = "Peter Lowe's Ad and tracking server list"; Group = "Multipurpose"; URL = "https://pgl.yoyo.org/adservers/serverlist.php?hostformat=hosts&showintro=1&mimetype=plaintext"; On = YES; },
+  { Identifier = "dpollock-0"; Title = "Dan Pollock's hosts file"; Group = "Multipurpose"; URL = "https://someonewhocares.org/hosts/hosts"; On = NO; },
+  { Identifier = "fanboy-cookiemonster"; Title = "EasyList - Cookie Notices"; Group = "Annoyances"; URL = "https://ublockorigin.github.io/uAssetsCDN/thirdparties/easylist-cookies.txt"; On = YES; },
+  { Identifier = "ublock-cookies-easylist"; Title = "uBlock filters - Cookie Notices"; Group = "Annoyances"; URL = "https://ublockorigin.github.io/uAssetsCDN/filters/annoyances-cookies.txt"; On = YES; },
+  { Identifier = "fanboy-social"; Title = "EasyList - Social Widgets"; Group = "Annoyances"; URL = "https://ublockorigin.github.io/uAssetsCDN/thirdparties/easylist-social.txt"; On = NO; },
+  { Identifier = "easylist-chat"; Title = "EasyList - Chat Widgets"; Group = "Annoyances"; URL = "https://ublockorigin.github.io/uAssetsCDN/thirdparties/easylist-chat.txt"; On = NO; },
+  { Identifier = "easylist-newsletters"; Title = "EasyList - Newsletter Notices"; Group = "Annoyances"; URL = "https://ublockorigin.github.io/uAssetsCDN/thirdparties/easylist-newsletters.txt"; On = NO; },
+  { Identifier = "easylist-notifications"; Title = "EasyList - Notifications"; Group = "Annoyances"; URL = "https://ublockorigin.github.io/uAssetsCDN/thirdparties/easylist-notifications.txt"; On = NO; },
+  { Identifier = "easylist-annoyances"; Title = "EasyList - Other Annoyances"; Group = "Annoyances"; URL = "https://ublockorigin.github.io/uAssetsCDN/thirdparties/easylist-annoyances.txt"; On = NO; },
+  { Identifier = "ublock-annoyances"; Title = "uBlock filters - Annoyances"; Group = "Annoyances"; URL = "https://ublockorigin.github.io/uAssetsCDN/filters/annoyances.min.txt"; On = NO; }
+)

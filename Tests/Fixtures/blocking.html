@@ -1,0 +1,22 @@
+<!DOCTYPE html>
+<html>
+<head><title>Blocking</title></head>
+<body>
+<p>Content blocking test.</p>
+<div class="ad-banner">AD</div>
+<script>
+/* Every request gets this page from serve.sh, so an unblocked fetch
+   succeeds and a blocked one fails. */
+addEventListener('load', async () => {
+    let net = 'loaded';
+    try {
+        await fetch('/tracker/pixel.gif', { cache: 'no-store' });
+    } catch (e) {
+        net = 'blocked';
+    }
+    const hidden = getComputedStyle(document.querySelector('.ad-banner')).display === 'none';
+    document.title = 'net ' + net + ', ad ' + (hidden ? 'hidden' : 'shown');
+});
+</script>
+</body>
+</html>
