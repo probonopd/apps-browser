@@ -26,8 +26,9 @@ static const char *credentials;   /* base64, or NULL for none */
 
 static void answer(int c, const char *path)
 {
-    static const char head[] =
-        "HTTP/1.0 200 OK\r\nContent-Type: text/html\r\nConnection: close\r\n\r\n";
+    char head[256];
+    const char *type = "text/html";
+    const char *dot = strrchr(path, '.');
     static const char refused[] =
         "HTTP/1.0 401 Unauthorized\r\nWWW-Authenticate: Basic realm=\"Fixture\"\r\n"
         "Content-Type: text/html\r\nConnection: close\r\n\r\n<title>Refused</title>";
@@ -64,7 +65,15 @@ static void answer(int c, const char *path)
             return;
         }
     }
-    if (write(c, head, sizeof(head) - 1) < 0) {
+    if (dot && !strcmp(dot, ".txt")) {
+        type = "text/plain";
+    }
+    /* A request with "download" in it gets the file as an attachment, as
+       a site offers a file to save. */
+    snprintf(head, sizeof(head), "HTTP/1.0 200 OK\r\nContent-Type: %s\r\n%sConnection: close\r\n\r\n",
+             type, strstr(buf, "download") && strstr(buf, "download") < strstr(buf, "\r\n")
+                 ? "Content-Disposition: attachment\r\n" : "");
+    if (write(c, head, strlen(head)) < 0) {
         return;
     }
     f = fopen(path, "rb");

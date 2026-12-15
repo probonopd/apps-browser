@@ -1,0 +1,31 @@
+#!/usr/bin/env run_uitest
+# Browser: a downloaded file is shown in Workspace (Show) and opened in
+# its application (Open), both through the desktop's own NSWorkspace.
+#
+# Run with: run_uitest Tests/downloads-open.uitest (Browser installed in SYSTEM)
+
+shell "rm -f ~/Downloads/browser-download-test.txt"
+shell "${testdir}/Fixtures/serve.sh ${testdir}/Fixtures/download.txt 8780 >/dev/null 2>&1 &"
+shell "/System/Applications/Browser.app/Browser -RestoreSession NO >/dev/null 2>&1 &"
+wait 5s
+target application "Browser"
+wait until window "New Tab" timeout 30s
+
+select menu "File/Open Location…"
+shell "sleep 0.3; xdotool type --delay 1 'http://127.0.0.1:8780/download/browser-download-test.txt'"
+press key "Return"
+shell "for i in 1 2 3 4 5 6 7 8 9 10; do test -s ~/Downloads/browser-download-test.txt && exit 0; sleep 1; done; exit 1"
+
+select menu "Window/Downloads"
+wait until button "Show" timeout 10s
+click button "Show"
+# Workspace's window of the Downloads folder (its title follows the language).
+shell "for i in 1 2 3 4 5 6 7 8 9 10; do xdotool search --onlyvisible --name '^(Downloads|Heruntergeladen)$' >/dev/null && exit 0; sleep 1; done; exit 1"
+click button "Open"
+shell "for i in 1 2 3 4 5 6 7 8 9 10; do xdotool search --onlyvisible --name 'browser-download-test.txt' >/dev/null && exit 0; sleep 1; done; exit 1"
+
+target application "Browser"
+select menu "Browser/Quit Browser"
+wait until not exists application "Browser" timeout 20s
+shell "pkill -f Fixtures/serve"
+shell "rm -f ~/Downloads/browser-download-test.txt"
