@@ -4,6 +4,7 @@
  */
 
 #import "BrowserWindowController.h"
+#import "AddressFieldCell.h"
 #import "BrowserTab.h"
 #import "WebApp.h"
 #import "BrowserFeatures.h"
@@ -466,6 +467,12 @@ static NSMutableArray *sWindows = nil;
     [_tabStrip setNeedsDisplay:YES];
     BSSessionDidChange();
     SDOpenSitesDidChange();
+    /* The front tab's icon, whichever tab told: it may be the one whose
+       icon just arrived. */
+    if ([(AddressFieldCell *)[_urlField cell] icon] != [cur icon]) {
+        [(AddressFieldCell *)[_urlField cell] setIcon:[cur icon]];
+        [_urlField setNeedsDisplay:YES];
+    }
     if (tab && tab != cur)
         return;  /* background tab: only its label needed updating */
 

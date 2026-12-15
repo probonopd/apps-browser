@@ -46,6 +46,7 @@ Browser_OBJC_FILES = \
 	Source/TrackingCodes.m \
 	Source/FilterRules.m \
 	Source/URLFetch.m \
+	Source/AddressFieldCell.m \
 	Source/ContentBlocking.m \
 	Source/FilterListsWindow.m \
 	Source/SponsorSegments.m \

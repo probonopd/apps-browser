@@ -9,6 +9,7 @@
  * field beside it. A real NSToolbar, so the theme draws it like every other
  * window's toolbar. */
 #import "BrowserWindowController.h"
+#import "AddressFieldCell.h"
 #import "BrowserFeatures.h"
 #import "BookmarksHistory.h"
 #import "Glyphs.h"
@@ -157,6 +158,15 @@ static NSString *const kSearch = @"BrowserSearch";
     field.origin.x = NSMaxX([_lockButton frame]);
     field.size.width -= NSMaxX([_lockButton frame]);
     _urlField = [[NSTextField alloc] initWithFrame:field];
+    {
+        AddressFieldCell *cell = [[[AddressFieldCell alloc] initTextCell:@""] autorelease];
+
+        [cell setEditable:YES];
+        [cell setSelectable:YES];
+        [cell setBezeled:YES];
+        [cell setDrawsBackground:YES];
+        [_urlField setCell:cell];
+    }
     [_urlField setAutoresizingMask:NSViewWidthSizable];
     [_urlField setTarget:self];
     [_urlField setAction:@selector(urlEntered:)];
