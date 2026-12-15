@@ -15,12 +15,91 @@
 #import "SiteSheet.h"
 #import "AppearanceMetrics.h"
 #import "SearchEngines.h"
+#import "SiteIcons.h"
+#import <WebKit/WebKit.h>
 
 static NSString *const kToolbar = @"BrowserToolbar";
 static NSString *const kNavigation = @"BrowserNavigation";
 static NSString *const kReload = @"BrowserReload";
 static NSString *const kAddress = @"BrowserAddress";
 static NSString *const kSearch = @"BrowserSearch";
+
+/* The pages behind Back, or ahead of Forward, as a menu: on a right-click,
+ * or when the button is held half a second, as in other browsers. */
+@interface BrowserWindowController (HistoryMenu)
+- (NSMenu *)_historyMenuForward:(BOOL)forward;
+@end
+
+@interface BrowserNavControl : NSSegmentedControl
+@end
+
+@implementation BrowserNavControl
+
+- (NSInteger)_segmentAtEvent:(NSEvent *)e
+{
+    NSPoint p = [self convertPoint:[e locationInWindow] fromView:nil];
+    return p.x < [self widthForSegment:0] ? 0 : 1;
+}
+
+- (NSMenu *)menuForEvent:(NSEvent *)e
+{
+    NSInteger segment = [self _segmentAtEvent:e];
+
+    if (![self isEnabledForSegment:segment]) {
+        return nil;
+    }
+    return [(BrowserWindowController *)[self target] _historyMenuForward:segment == 1];
+}
+
+- (void)mouseDown:(NSEvent *)e
+{
+    NSInteger segment = [self _segmentAtEvent:e];
+    NSEvent *up;
+
+    if (![self isEnabledForSegment:segment]) {
+        [super mouseDown:e];
+        return;
+    }
+    up = [NSApp nextEventMatchingMask:NSLeftMouseUpMask
+                            untilDate:[NSDate dateWithTimeIntervalSinceNow:0.5]
+                               inMode:NSEventTrackingRunLoopMode dequeue:YES];
+    if (up) {
+        /* A click: the control handles it as always. */
+        [NSApp postEvent:up atStart:YES];
+        [super mouseDown:e];
+        return;
+    }
+    [NSMenu popUpContextMenu:[self menuForEvent:e] withEvent:e forView:self];
+}
+
+@end
+
+@implementation BrowserWindowController (HistoryMenu)
+
+- (NSMenu *)_historyMenuForward:(BOOL)forward
+{
+    WebBackForwardList *list = [[self _currentWebView] backForwardList];
+    NSArray *items = forward ? [list forwardListWithLimit:15] : [list backListWithLimit:15];
+    NSMenu *menu = [[[NSMenu alloc] initWithTitle:forward ? @"Forward" : @"Back"] autorelease];
+
+    for (WebHistoryItem *item in items) {
+        NSString *title = [[item title] length] ? [item title] : BHShortURL([item URLString]);
+        NSMenuItem *mi = (NSMenuItem *)[menu addItemWithTitle:title
+                                                       action:@selector(_goToHistoryItem:)
+                                                keyEquivalent:@""];
+        [mi setTarget:self];
+        [mi setRepresentedObject:item];
+        [mi setImage:SIIconForURL([item URLString])];
+    }
+    return [menu numberOfItems] ? menu : nil;
+}
+
+- (void)_goToHistoryItem:(id)sender
+{
+    [[[self _currentWebView] backForwardList] goToItem:[sender representedObject]];
+}
+
+@end
 
 @implementation BrowserWindowController (Toolbar)
 
@@ -42,7 +121,7 @@ static NSString *const kSearch = @"BrowserSearch";
 {
     NSRect field = NSMakeRect(0, 0, METRICS_TOOLBAR_FIELD_MIN_WIDTH, METRICS_TEXT_INPUT_FIELD_HEIGHT);
 
-    _navControl = [[NSSegmentedControl alloc] initWithFrame:
+    _navControl = [[BrowserNavControl alloc] initWithFrame:
         NSMakeRect(0, 0, 2 * METRICS_BEVEL_BUTTON_WIDTH, METRICS_BEVEL_BUTTON_HEIGHT)];
     [_navControl setSegmentCount:2];
     [[_navControl cell] setTrackingMode:NSSegmentSwitchTrackingMomentary];

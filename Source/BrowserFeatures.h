@@ -31,6 +31,7 @@ void BFPageDidFinish(BrowserTab *tab);
 /* The controller methods the features use (BrowserWindowController.m). */
 @interface BrowserWindowController (Private)
 - (BrowserTab *)_currentTab;
+- (WebView *)_currentWebView;
 @end
 @interface BrowserWindowController (Features)
 - (NSTabView *)tabView;
