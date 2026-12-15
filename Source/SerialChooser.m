@@ -116,7 +116,7 @@
 
 - (id)initWithSite:(NSString *)site ports:(NSArray *)list
 {
-    CGFloat w = 440.0, m = METRICS_CONTENT_SIDE_MARGIN, inner = w - 2 * m, listH = 140.0;
+    CGFloat w = METRICS_ALERT_MIN_WIDTH, m = METRICS_CONTENT_SIDE_MARGIN, inner = w - 2 * m, listH = 140.0;
     NSTextField *question = SCLabel([NSString stringWithFormat:
         @"“%@” wants to connect to a serial port.", site], inner, METRICS_FONT_SYSTEM_BOLD_13);
     NSTextField *empty = [list count] ? nil
@@ -225,7 +225,7 @@
 
 - (id)initWithPort:(NSString *)name group:(NSString *)group
 {
-    CGFloat w = 440.0, m = METRICS_CONTENT_SIDE_MARGIN, inner = w - 2 * m;
+    CGFloat w = METRICS_ALERT_MIN_WIDTH, m = METRICS_CONTENT_SIDE_MARGIN, inner = w - 2 * m;
     NSTextField *question = SCLabel(@"Browser needs permission to use serial ports.", inner,
                                     METRICS_FONT_SYSTEM_BOLD_13);
     NSTextField *detail = SCLabel([NSString stringWithFormat:

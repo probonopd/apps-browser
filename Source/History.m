@@ -307,7 +307,7 @@ static NSString *columnText(sqlite3_stmt *st, int i)
 
 /* ---- Clear History… ---- */
 
-#define CHWidth 400.0
+#define CHWidth METRICS_ALERT_MIN_WIDTH
 
 void BHRunClearHistoryPanel(NSWindow *parent)
 {

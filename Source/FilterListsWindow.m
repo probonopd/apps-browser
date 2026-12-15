@@ -53,6 +53,20 @@ static NSTextField *label(NSRect frame, NSString *text)
     return b;
 }
 
+- (NSButton *)_square:(NSString *)title action:(SEL)action x:(CGFloat)x y:(CGFloat)y
+{
+    NSButton *b = [[[NSButton alloc] initWithFrame:NSMakeRect(x, y, 28, METRICS_BUTTON_HEIGHT)]
+                      autorelease];
+
+    [b setTitle:title];
+    [b setBezelStyle:NSRegularSquareBezelStyle];
+    [b setTarget:self];
+    [b setAction:action];
+    [b setAutoresizingMask:NSViewMaxXMargin | NSViewMaxYMargin];
+    [[_window contentView] addSubview:b];
+    return b;
+}
+
 - (NSTableColumn *)_column:(NSString *)identifier title:(NSString *)title width:(CGFloat)width
 {
     NSTableColumn *c = [[[NSTableColumn alloc] initWithIdentifier:identifier] autorelease];
@@ -85,18 +99,26 @@ static NSTextField *label(NSRect frame, NSString *text)
     [_window setReleasedWhenClosed:NO];
     [_window setMinSize:NSMakeSize(w, 300)];
 
-    _update = [self _button:@"Update Now" action:@selector(updateNow:) x:m];
-    add = [self _button:@"Add List…" action:@selector(addList:)
-                      x:NSMaxX([_update frame]) + METRICS_BUTTON_HORIZ_INTERSPACE];
-    _remove = [self _button:@"Remove List" action:@selector(removeList:)
-                          x:NSMaxX([add frame]) + METRICS_BUTTON_HORIZ_INTERSPACE];
-    [_remove setEnabled:NO];
-
-    y = METRICS_CONTENT_BOTTOM_MARGIN + METRICS_BUTTON_HEIGHT + METRICS_BUTTON_VERT_INTERSPACE;
-    _status = [label(NSMakeRect(m, y, inner, 18), @"") retain];
+    /* The window's row: what is in force, and updating it, at the right. */
+    _update = [self _button:@"Update Now" action:@selector(updateNow:) x:0];
+    [_update setFrameOrigin:NSMakePoint(w - m - NSWidth([_update frame]), METRICS_CONTENT_BOTTOM_MARGIN)];
+    [_update setAutoresizingMask:NSViewMinXMargin | NSViewMaxYMargin];
+    _status = [label(NSMakeRect(m, METRICS_CONTENT_BOTTOM_MARGIN + 1,
+                                NSMinX([_update frame]) - METRICS_BUTTON_HORIZ_INTERSPACE - m, 18), @"")
+                  retain];
     [_status setAutoresizingMask:NSViewWidthSizable | NSViewMaxYMargin];
     [[_window contentView] addSubview:_status];
-    y += 18 + METRICS_BUTTON_VERT_INTERSPACE;
+
+    /* Lists of one's own are added and removed with + and - right under
+       the list; the second overlaps the first by its outline, so the two
+       outlines make one line. */
+    y = METRICS_CONTENT_BOTTOM_MARGIN + METRICS_BUTTON_HEIGHT + METRICS_BUTTON_VERT_INTERSPACE;
+    add = [self _square:@"+" action:@selector(addList:) x:m y:y];
+    [add setToolTip:@"Add a filter list by its address"];
+    _remove = [self _square:@"-" action:@selector(removeList:) x:NSMaxX([add frame]) - 1 y:y];
+    [_remove setToolTip:@"Remove the chosen list of your own"];
+    [_remove setEnabled:NO];
+    y += METRICS_BUTTON_HEIGHT;
 
     top = h - METRICS_CONTENT_TOP_MARGIN - 18;
     intro = label(NSMakeRect(m, top, inner, 18),
@@ -104,7 +126,7 @@ static NSTextField *label(NSRect frame, NSString *text)
     [intro setAutoresizingMask:NSViewWidthSizable | NSViewMinYMargin];
     [[_window contentView] addSubview:intro];
 
-    top -= METRICS_BUTTON_VERT_INTERSPACE / 2;
+    top -= METRICS_SPACE_8;
     scroll = [[[NSScrollView alloc] initWithFrame:NSMakeRect(m, y, inner, top - y)] autorelease];
     [scroll setHasVerticalScroller:YES];
     [scroll setBorderType:NSBezelBorder];

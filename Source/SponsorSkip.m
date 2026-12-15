@@ -146,7 +146,7 @@ void SSPrepareView(WebView *view)
 
 - (id)init
 {
-    CGFloat w = 420.0, m = METRICS_CONTENT_SIDE_MARGIN, inner = w - 2 * m;
+    CGFloat w = METRICS_ALERT_MIN_WIDTH, m = METRICS_CONTENT_SIDE_MARGIN, inner = w - 2 * m;
     NSTextField *intro, *credit;
     NSButton *done;
     NSArray *categories = SSCategories();

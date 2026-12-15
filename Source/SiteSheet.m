@@ -50,7 +50,7 @@ static NSString *captureText(WebView *view)
 
 - (id)initWithView:(WebView *)view site:(NSString *)site parent:(NSWindow *)parent
 {
-    CGFloat w = 480.0, m = METRICS_CONTENT_SIDE_MARGIN, inner = w - 2 * m;
+    CGFloat w = METRICS_ALERT_MIN_WIDTH, m = METRICS_CONTENT_SIDE_MARGIN, inner = w - 2 * m;
     CGFloat listH = 140.0, y;
     NSArray *permissions = PMPermissions();
     NSArray *serialPorts = WSGrantedPorts(site);

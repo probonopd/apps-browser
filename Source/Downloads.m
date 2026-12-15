@@ -3,6 +3,7 @@
  * SPDX-License-Identifier: MIT
  */
 
+#import "SheetControls.h"
 #import "AppearanceMetrics.h"
 #import "Downloads.h"
 #import "BrowserWindowController.h"
@@ -152,7 +153,7 @@ static NSString *freePath(NSString *folder, NSString *n)
 
 #define ROW_HEIGHT 56.0
 #define DL_SIDE 12.0           /* a list's inset, not a dialog's margin */
-#define DL_BUTTON_WIDTH 74.0   /* two of them fit beside the name */
+#define DL_BUTTON_WIDTH METRICS_BUTTON_MIN_WIDTH
 
 @interface DownloadRow : NSView
 {
@@ -191,7 +192,6 @@ static NSTextField *rowLabel(NSRect f, NSFont *font)
 {
     NSButton *b = [[NSButton alloc] initWithFrame:NSZeroRect];
     [b setBezelStyle:NSRoundedBezelStyle];
-    [b setFont:[NSFont systemFontOfSize:11.0]];
     [b setTarget:self];
     [b setAction:sel];
     [b setAutoresizingMask:NSViewMinXMargin];
@@ -716,7 +716,7 @@ static DownloadManager *sManager;
     (void)sender;
     if (!_panel) {
         _panel = [[NSPanel alloc]
-            initWithContentRect:NSMakeRect(0, 0, 480, 320)
+            initWithContentRect:NSMakeRect(0, 0, METRICS_ALERT_MIN_WIDTH, 320)
                       styleMask:NSTitledWindowMask | NSClosableWindowMask
                               | NSResizableWindowMask | NSUtilityWindowMask
                         backing:NSBackingStoreBuffered
@@ -726,12 +726,13 @@ static DownloadManager *sManager;
         [_panel setHidesOnDeactivate:NO];
         [_panel setBecomesKeyOnlyIfNeeded:NO];
         [_panel setReleasedWhenClosed:NO];
-        [_panel setMinSize:NSMakeSize(360, 180)];
+        [_panel setMinSize:NSMakeSize(METRICS_ALERT_MIN_WIDTH, 180)];
         [_panel setFrameAutosaveName:@"BrowserDownloads"];
 
         NSView *cv = [_panel contentView];
         NSRect b = [cv bounds];
-        CGFloat footer = 36.0;
+        /* The window's own row of controls, at its margins. */
+        CGFloat footer = METRICS_CONTENT_BOTTOM_MARGIN + METRICS_BUTTON_HEIGHT + METRICS_SPACE_12;
 
         NSScrollView *sv = [[NSScrollView alloc] initWithFrame:
             NSMakeRect(0, footer, NSWidth(b), NSHeight(b) - footer)];
@@ -745,19 +746,16 @@ static DownloadManager *sManager;
         [cv addSubview:sv];
         [sv release];
 
-        _countField = [rowLabel(NSMakeRect(DL_SIDE, floor((footer - 18) / 2), 200, 18),
+        _countField = [rowLabel(NSMakeRect(METRICS_CONTENT_SIDE_MARGIN, METRICS_CONTENT_BOTTOM_MARGIN + 1,
+                                           200, 18),
                                 [NSFont systemFontOfSize:11.0]) retain];
         [_countField setAutoresizingMask:NSViewMaxXMargin];
         [cv addSubview:_countField];
 
-        _clearButton = [[NSButton alloc] initWithFrame:
-            NSMakeRect(NSWidth(b) - DL_SIDE - DL_BUTTON_WIDTH,
-                       floor((footer - METRICS_BUTTON_HEIGHT) / 2), DL_BUTTON_WIDTH,
-                       METRICS_BUTTON_HEIGHT)];
-        [_clearButton setTitle:@"Clear"];
-        [_clearButton setBezelStyle:NSRoundedBezelStyle];
-        [_clearButton setTarget:self];
-        [_clearButton setAction:@selector(clear:)];
+        _clearButton = [SCButton(@"Clear", self, @selector(clear:)) retain];
+        [_clearButton setFrameOrigin:NSMakePoint(NSWidth(b) - METRICS_CONTENT_SIDE_MARGIN
+                                                 - NSWidth([_clearButton frame]),
+                                                 METRICS_CONTENT_BOTTOM_MARGIN)];
         [_clearButton setToolTip:@"Remove finished, stopped and failed downloads from the list"];
         [_clearButton setAutoresizingMask:NSViewMinXMargin];
         [cv addSubview:_clearButton];

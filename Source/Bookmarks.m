@@ -515,7 +515,7 @@ static void appendFolder(NSMutableString *out, NSDictionary *folder, NSUInteger 
 
 /* ---- Add Bookmark… ---- */
 
-#define ABWidth 440.0
+#define ABWidth METRICS_ALERT_MIN_WIDTH
 
 /* A one-line label sized to its text, so a translated label is not cut. */
 static NSTextField *rowLabel(NSString *s)

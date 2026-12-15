@@ -8,6 +8,7 @@
 #import "SiteData.h"
 #import "CookieList.h"
 #import "AppearanceMetrics.h"
+#import "SheetControls.h"
 #import <WebKit/WebKit.h>
 
 static NSString *const kForget = @"Forget";
@@ -62,18 +63,9 @@ static NSString *sizeText(unsigned long long bytes)
 
 - (NSButton *)_button:(NSString *)title action:(SEL)action x:(CGFloat)x
 {
-    NSButton *b = [[[NSButton alloc] initWithFrame:
-        NSMakeRect(x, METRICS_CONTENT_BOTTOM_MARGIN, METRICS_BUTTON_MIN_WIDTH,
-                   METRICS_BUTTON_HEIGHT)] autorelease];
+    NSButton *b = SCButton(title, self, action);
 
-    [b setTitle:title];
-    [b setBezelStyle:NSRoundedBezelStyle];
-    [b setTarget:self];
-    [b setAction:action];
-    [b sizeToFit];
-    if (NSWidth([b frame]) < METRICS_BUTTON_MIN_WIDTH) {
-        [b setFrameSize:NSMakeSize(METRICS_BUTTON_MIN_WIDTH, NSHeight([b frame]))];
-    }
+    [b setFrameOrigin:NSMakePoint(x, METRICS_CONTENT_BOTTOM_MARGIN)];
     [b setAutoresizingMask:NSViewMaxXMargin | NSViewMaxYMargin];
     [[_window contentView] addSubview:b];
     return b;

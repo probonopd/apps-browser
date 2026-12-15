@@ -190,7 +190,7 @@ void BHShowLibrary(BOOL history)
        that the buttons run into the search field. */
     minWidth = 0;
     for (all in [NSArray arrayWithObjects:_historyButtons, _bookmarkButtons, nil]) {
-        x = LWWidth - 8;
+        x = LWWidth - METRICS_CONTENT_SIDE_MARGIN;
         for (NSButton *b in [all reverseObjectEnumerator]) {
             x -= NSWidth([b frame]);
             [b setFrameOrigin:NSMakePoint(x, LWHeight - LWStrip + (LWStrip - NSHeight([b frame])) / 2)];
