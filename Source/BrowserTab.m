@@ -99,6 +99,8 @@
 - (NSTabViewItem *)tabViewItem { return _item; }
 - (NSString *)title           { return _title; }
 - (NSImage *)icon             { return _icon; }
+- (BOOL)isPinned              { return _pinned; }
+- (void)setPinned:(BOOL)pinned { _pinned = pinned; }
 - (double)progress            { return _progress; }
 - (BOOL)isLoading             { return _loading; }
 - (NSString *)typedAddress    { return _typedAddress; }

@@ -265,8 +265,16 @@ static NSMutableArray *sWindows = nil;
 {
     NSTabViewItem *item = [tab tabViewItem];
 
+    NSInteger pinned = (NSInteger)[self pinnedTabCount];
+
     if (![_tabs containsObject:tab] || index < 0 || index >= (NSInteger)[_tabs count]) {
         return;
+    }
+    /* Pinned tabs and the others each keep to their own part of the strip. */
+    if ([tab isPinned]) {
+        index = MIN(index, pinned - 1);
+    } else {
+        index = MAX(index, pinned);
     }
     [[tab retain] autorelease];
     [[item retain] autorelease];
@@ -277,6 +285,29 @@ static NSMutableArray *sWindows = nil;
     [_tabView selectTabViewItem:item];
     /* The session keeps the tabs' order. */
     [self tabDidChangeState:nil];
+}
+
+- (NSUInteger)pinnedTabCount
+{
+    NSUInteger n = 0;
+
+    for (BrowserTab *t in _tabs) {
+        if ([t isPinned]) {
+            n++;
+        }
+    }
+    return n;
+}
+
+- (void)setBrowserTab:(BrowserTab *)tab pinned:(BOOL)pinned
+{
+    if ([tab isPinned] == pinned) {
+        return;
+    }
+    /* Pinning: last of the pinned; unpinning: first of the others. */
+    [tab setPinned:pinned];
+    [self moveBrowserTab:tab toIndex:pinned ? (NSInteger)[self pinnedTabCount] - 1
+                                            : (NSInteger)[self pinnedTabCount]];
 }
 
 - (void)closeBrowserTab:(BrowserTab *)tab

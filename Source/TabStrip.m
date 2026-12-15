@@ -23,6 +23,8 @@ static const CGFloat kCloseSize = 12.0;
 static const CGFloat kPadding = 3.0;
 static const CGFloat kIconSize = 16.0;
 static const CGFloat kCaptureDot = 8.0;
+/* A pinned tab: its icon with padding on both sides. */
+static const CGFloat kPinnedWidth = 16.0 + 2 * 10.0;
 
 @implementation TabStrip
 
@@ -64,17 +66,29 @@ static const CGFloat kCaptureDot = 8.0;
 }
 
 /* Where tab i's label and button go: between its edge images. */
+- (BOOL)isPinned:(NSInteger)i
+{
+    return [(BrowserTab *)[[_tabView tabViewItemAtIndex:i] identifier] isPinned];
+}
+
+/* Pinned tabs first, each kPinnedWidth wide; the others share the rest. */
 - (NSRect)tabRect:(NSInteger)i
 {
     NSInteger count = [_tabView numberOfTabViewItems];
+    NSInteger pinned = (NSInteger)[_controller pinnedTabCount];
     CGFloat left = [[self part:GSTabSelectedLeft] size].width;
     CGFloat junction = [[self part:GSTabUnSelectedJunction] size].width;
     CGFloat right = [[self part:GSTabSelectedRight] size].width;
     CGFloat room = NSWidth([self bounds]) - left - right - junction * (count - 1)
-                   - METRICS_BEVEL_BUTTON_WIDTH;
-    CGFloat width = floor(MIN(kMaxTabWidth, room / MAX(count, 1)));
+                   - METRICS_BEVEL_BUTTON_WIDTH - pinned * kPinnedWidth;
+    CGFloat width = floor(MIN(kMaxTabWidth, room / MAX(count - pinned, 1)));
 
-    return NSMakeRect(left + i * (width + junction), 0, width, NSHeight([self bounds]));
+    if (i < pinned) {
+        return NSMakeRect(left + i * (kPinnedWidth + junction), 0, kPinnedWidth,
+                          NSHeight([self bounds]));
+    }
+    return NSMakeRect(left + pinned * (kPinnedWidth + junction) + (i - pinned) * (width + junction),
+                      0, width, NSHeight([self bounds]));
 }
 
 /* New Tab, at the right end of the row, as in Safari. */
@@ -220,6 +234,29 @@ static void drawSpeaker(NSRect r, BOOL muted)
     [label drawInRect:text withAttributes:attrs];
 }
 
+/* Only the site's icon, or the first letter of the title without one. */
+- (void)drawPinnedTab:(BrowserTab *)tab inRect:(NSRect)r
+{
+    NSImage *icon = [tab icon];
+
+    if (icon) {
+        [icon drawInRect:NSMakeRect(floor(NSMidX(r) - kIconSize / 2.0),
+                                    floor(NSMidY(r) - kIconSize / 2.0), kIconSize, kIconSize)
+                fromRect:NSZeroRect operation:NSCompositeSourceOver fraction:1.0
+          respectFlipped:YES hints:nil];
+    } else {
+        NSString *letter = [[tab title] length] ? [[[tab title] substringToIndex:1] uppercaseString]
+                                                : @"?";
+        NSDictionary *attrs = [NSDictionary dictionaryWithObjectsAndKeys:
+            [NSFont boldSystemFontOfSize:12.0], NSFontAttributeName,
+            [NSColor controlTextColor], NSForegroundColorAttributeName, nil];
+        NSSize size = [letter sizeWithAttributes:attrs];
+        [letter drawAtPoint:NSMakePoint(floor(NSMidX(r) - size.width / 2.0),
+                                        floor(NSMidY(r) - size.height / 2.0))
+             withAttributes:attrs];
+    }
+}
+
 - (void)drawPart:(GSTabPart)part atX:(CGFloat)x
 {
     NSImage *image = [self part:part];
@@ -236,7 +273,8 @@ static void drawSpeaker(NSRect r, BOOL muted)
 - (void)updateCloseTracking
 {
     NSInteger i, count = [_tabView numberOfTabViewItems];
-    NSSize layout = NSMakeSize(count, NSWidth([self tabRect:0]));
+    NSSize layout = NSMakeSize(count * 1000 + [_controller pinnedTabCount],
+                               count ? NSWidth([self tabRect:count - 1]) : 0);
 
     if ([self window] == nil || NSEqualSizes(layout, _trackedLayout)) {
         return;
@@ -246,6 +284,10 @@ static void drawSpeaker(NSRect r, BOOL muted)
     }
     [_closeTracking removeAllObjects];
     for (i = 0; i < count; i++) {
+        /* A pinned tab has no close button to light up. */
+        if ([self isPinned:i]) {
+            continue;
+        }
         [_closeTracking addObject:[NSNumber numberWithInteger:
             [self addTrackingRect:[self closeRect:i] owner:self
                          userData:(void *)(intptr_t)i assumeInside:NO]]];
@@ -299,12 +341,16 @@ static void drawSpeaker(NSRect r, BOOL muted)
         }
         [theme drawTabFillInRect:r forPart:on ? GSTabSelectedFill : GSTabUnSelectedFill
                             type:kType];
-        [self drawLabel:[item label] icon:[(BrowserTab *)[item identifier] icon]
-                capture:[(BrowserTab *)[item identifier] captureState]
-                  audio:[self audioOf:[(BrowserTab *)[item identifier] webView]] inRect:r];
-        [self drawCloseButton:[self closeRect:i]
-                        hover:i == _hoverClose && _pressedClose < 0
-                      pressed:i == _pressedClose && _closeArmed];
+        if ([self isPinned:i]) {
+            [self drawPinnedTab:(BrowserTab *)[item identifier] inRect:r];
+        } else {
+            [self drawLabel:[item label] icon:[(BrowserTab *)[item identifier] icon]
+                    capture:[(BrowserTab *)[item identifier] captureState]
+                      audio:[self audioOf:[(BrowserTab *)[item identifier] webView]] inRect:r];
+            [self drawCloseButton:[self closeRect:i]
+                            hover:i == _hoverClose && _pressedClose < 0
+                          pressed:i == _pressedClose && _closeArmed];
+        }
         if (i == count - 1) {
             [self drawPart:on ? GSTabSelectedRight : GSTabUnSelectedRight atX:NSMaxX(r)];
             end = NSMaxX(r) + [[self part:GSTabSelectedRight] size].width;
@@ -348,6 +394,8 @@ static void drawSpeaker(NSRect r, BOOL muted)
     menu = [[[NSMenu alloc] initWithTitle:@"Tab"] autorelease];
     [[menu addItemWithTitle:[[tab webView] isMuted] ? @"Unmute Tab" : @"Mute Tab"
                      action:@selector(toggleMute:) keyEquivalent:@""] setRepresentedObject:tab];
+    [[menu addItemWithTitle:[tab isPinned] ? @"Unpin Tab" : @"Pin Tab"
+                     action:@selector(togglePin:) keyEquivalent:@""] setRepresentedObject:tab];
     [[menu addItemWithTitle:@"Duplicate Tab" action:@selector(duplicateTab:)
               keyEquivalent:@""] setRepresentedObject:tab];
     [menu addItem:[NSMenuItem separatorItem]];
@@ -365,6 +413,12 @@ static void drawSpeaker(NSRect r, BOOL muted)
 {
     WebView *view = [[sender representedObject] webView];
     [view setMuted:![view isMuted]];
+}
+
+- (void)togglePin:(id)sender
+{
+    BrowserTab *tab = [sender representedObject];
+    [_controller setBrowserTab:tab pinned:![tab isPinned]];
 }
 
 - (void)duplicateTab:(id)sender
@@ -407,12 +461,13 @@ static void drawSpeaker(NSRect r, BOOL muted)
     if (i < 0) {
         return;
     }
-    if ([self audioOf:[[self tabAt:i] webView]] && NSPointInRect(p, [self audioRect:i])) {
+    if (![self isPinned:i] && [self audioOf:[[self tabAt:i] webView]]
+        && NSPointInRect(p, [self audioRect:i])) {
         WebView *view = [[self tabAt:i] webView];
         [view setMuted:![view isMuted]];
         return;
     }
-    if (NSPointInRect(p, [self closeRect:i])) {
+    if (![self isPinned:i] && NSPointInRect(p, [self closeRect:i])) {
         _pressedClose = i;
         _closeArmed = YES;
         [self setNeedsDisplay:YES];

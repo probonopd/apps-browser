@@ -17,6 +17,7 @@ static NSString *const kTabs = @"Tabs";
 static NSString *const kSelected = @"Selected";
 static NSString *const kURL = @"URL";
 static NSString *const kTitle = @"Title";
+static NSString *const kPinned = @"Pinned";
 
 /* Long enough to save a page that redirects twice only once. */
 static const NSTimeInterval kSaveDelay = 2.0;
@@ -51,7 +52,8 @@ static NSArray *snapshot(void)
                 selected = [tabs count];
             }
             [tabs addObject:[NSDictionary dictionaryWithObjectsAndKeys:
-                                url, kURL, [t title], kTitle, nil]];
+                                url, kURL, [t title], kTitle,
+                                [NSNumber numberWithBool:[t isPinned]], kPinned, nil]];
         }
         if ([tabs count]) {
             [windows addObject:[NSDictionary dictionaryWithObjectsAndKeys:
@@ -140,6 +142,9 @@ BOOL BSRestoreSession(void)
         for (NSDictionary *t in tabs) {
             BrowserTab *tab = (t == [tabs objectAtIndex:0]) ? first : [c newTabReturningTab];
             [tab deferLoadOfURLString:[t objectForKey:kURL] title:[t objectForKey:kTitle]];
+            if ([[t objectForKey:kPinned] boolValue]) {
+                [c setBrowserTab:tab pinned:YES];
+            }
         }
         if (!NSIsEmptyRect(frame)) {
             [[c window] setFrame:frame display:YES];

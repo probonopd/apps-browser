@@ -44,8 +44,14 @@
 - (BrowserTab *)newTabReturningTab;   /* the tab, for window.open */
 - (void)closeTab:(id)sender;
 - (void)closeBrowserTab:(BrowserTab *)tab;   /* for window.close() */
-/* Puts tab at index in the strip, selected (a tab dragged along it). */
+/* Puts tab at index in the strip, selected (a tab dragged along it).
+ * Pinned tabs stay before the others: index is kept within tab's group. */
 - (void)moveBrowserTab:(BrowserTab *)tab toIndex:(NSInteger)index;
+/* Pins or unpins tab, moving it to the end of the pinned ones or to the
+ * start of the others. */
+- (void)setBrowserTab:(BrowserTab *)tab pinned:(BOOL)pinned;
+/* How many tabs are pinned; they are the first ones. */
+- (NSUInteger)pinnedTabCount;
 - (void)goBack:(id)sender;
 - (void)goForward:(id)sender;
 - (void)reloadOrStop:(id)sender;

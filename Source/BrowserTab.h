@@ -25,6 +25,7 @@
     NSString               *_pageURL;      /* the page shown: WebKit forgets it
                                               when the page's process ends */
     NSImage                *_icon;         /* the site's, for the tab */
+    BOOL                    _pinned;       /* kept narrow, at the left */
 }
 
 - (id)initWithController:(BrowserWindowController *)controller;
@@ -35,6 +36,10 @@
 - (NSString *)title;
 /* The site's icon for the page; nil until it has one. */
 - (NSImage *)icon;
+/* A pinned tab sits narrow at the left of the strip, showing only its
+ * site's icon, without a close button. */
+- (BOOL)isPinned;
+- (void)setPinned:(BOOL)pinned;
 /* WebMediaCaptureActive while the page uses the camera or the microphone,
  * Muted while it has paused them. */
 - (WebMediaCaptureState)captureState;
