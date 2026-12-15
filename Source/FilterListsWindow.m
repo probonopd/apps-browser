@@ -185,7 +185,7 @@ static NSTextField *label(NSRect frame, NSString *text)
     (void)sender;
     if (!_addSheet) {
         prompt = SCLabel(@"Address of a filter list in uBlock Origin's or a hosts file's format:",
-                         inner, nil);
+                         inner, METRICS_FONT_SYSTEM_REGULAR_13);
         h = METRICS_CONTENT_TOP_MARGIN + NSHeight([prompt frame]) + METRICS_BUTTON_VERT_INTERSPACE
             + METRICS_TEXT_INPUT_FIELD_HEIGHT + METRICS_CONTENT_BOTTOM_MARGIN + METRICS_BUTTON_HEIGHT
             + METRICS_BUTTON_VERT_INTERSPACE * 2;

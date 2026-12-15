@@ -21,6 +21,11 @@ assert checkbox "Block cookies from other sites" checked
 assert checkbox "Ask websites not to track me" checked
 assert checkbox "Skip sponsors in YouTube videos" checked
 assert button "Choose What to Skip…" in window "Preferences"
+click button "Choose What to Skip…" in window "Preferences"
+wait until window "Skipping in Videos" timeout 10s
+assert checkbox "Sponsors" checked
+click button "Done" in window "Skipping in Videos"
+wait until not exists window "Skipping in Videos" timeout 5s
 assert checkbox "Remove tracking codes from addresses" checked
 assert checkbox "Keep videos quiet until I play them" checked
 
