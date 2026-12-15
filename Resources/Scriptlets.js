@@ -1878,7 +1878,14 @@ function trustedClickElement(selectors, extraMatch, delay) {
     }
     observer = new NativeMutationObserver(advance);
     observer.observe(doc, { childList: true, subtree: true, attributes: true });
-    giveUpTimer = reflectApply(nativeSetTimeout, win, [finish, CLICK_GIVE_UP_MS]);
+    /* Counted from the end of the page's load, not from its start: on a
+       slow computer a page such as YouTube is still loading ten seconds
+       in, and its consent dialog only comes after that. */
+    runAfterLoad(function () {
+        if (!finished) {
+            giveUpTimer = reflectApply(nativeSetTimeout, win, [finish, CLICK_GIVE_UP_MS]);
+        }
+    });
     advance();
     runWhenReady(advance);
 }

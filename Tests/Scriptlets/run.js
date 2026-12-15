@@ -783,14 +783,27 @@ test('trusted-click-element: clicks each selector in order as it appears', async
     assert.strictEqual(env.clicked.length, 2, 'each selector clicked once');
 });
 
-test('trusted-click-element: gives up after 10 s', async () => {
+test('trusted-click-element: gives up 10 s after the page has loaded', async () => {
     const env = makeEnv();
     inject([['trusted-click-element', 'button.late']], env);
+    env.loaded();
     env.advance(10000);
     env.document.body.appendChild(env.el('button', { class: 'late' }));
     await tick();
     env.advance(100);
     assert.strictEqual(env.clicked.length, 0);
+});
+
+test('trusted-click-element: a slow page load does not count against the 10 s', async () => {
+    const env = makeEnv();
+    inject([['trusted-click-element', 'button.late']], env);
+    env.advance(15000);
+    env.loaded();
+    env.advance(5000);
+    const late = env.document.body.appendChild(env.el('button', { class: 'late' }));
+    await tick();
+    env.advance(100);
+    assert.deepStrictEqual(env.clicked, [late]);
 });
 
 test('trusted-click-element: extraMatch gates clicking', async () => {
