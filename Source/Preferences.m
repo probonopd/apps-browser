@@ -185,6 +185,12 @@ static const CGFloat kRowGap = 8.0;
     return self;
 }
 
+/* Asked of a window's delegate while the menus are brought up to date. */
+- (NSWindow *)window
+{
+    return _panel;
+}
+
 - (void)show
 {
     [_homepage setStringValue:[[NSUserDefaults standardUserDefaults] stringForKey:@"Homepage"]];
