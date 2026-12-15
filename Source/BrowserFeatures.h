@@ -35,5 +35,5 @@ void BFPageDidFinish(BrowserTab *tab);
 @end
 @interface BrowserWindowController (Features)
 - (NSTabView *)tabView;
-- (NSTextField *)statusField;
+- (BrowserStatusBar *)statusBar;
 @end

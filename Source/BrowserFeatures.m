@@ -13,7 +13,7 @@
 
 @implementation BrowserWindowController (Features)
 - (NSTabView *)tabView        { return _tabView; }
-- (NSTextField *)statusField  { return _status; }
+- (BrowserStatusBar *)statusBar { return _status; }
 @end
 
 /* ---- menus ---- */

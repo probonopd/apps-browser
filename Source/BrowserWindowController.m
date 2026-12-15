@@ -5,6 +5,7 @@
 
 #import "BrowserWindowController.h"
 #import "AddressFieldCell.h"
+#import "StatusBar.h"
 #import "BrowserTab.h"
 #import "WebApp.h"
 #import "BrowserFeatures.h"
@@ -16,7 +17,7 @@
 #import "Session.h"
 #import "SiteData.h"
 
-#define STATUS_HEIGHT 18.0
+#define STATUS_HEIGHT ([BrowserStatusBar preferredHeight])
 
 static NSMutableArray *sWindows = nil;
 
@@ -162,15 +163,8 @@ static NSMutableArray *sWindows = nil;
     [self _buildToolbarViews];
 
     /* --- status line along the bottom --- */
-    _status = [[NSTextField alloc] initWithFrame:
+    _status = [[BrowserStatusBar alloc] initWithFrame:
         NSMakeRect(0, 0, NSWidth(b), STATUS_HEIGHT)];
-    [_status setEditable:NO];
-    [_status setSelectable:NO];
-    [_status setBordered:NO];
-    [_status setBezeled:NO];
-    [_status setDrawsBackground:NO];
-    [_status setFont:[NSFont systemFontOfSize:10.0]];
-    [_status setStringValue:@""];
     [_status setAutoresizingMask:NSViewWidthSizable | NSViewMaxYMargin];
     [cv addSubview:_status];
 
@@ -519,11 +513,11 @@ static NSMutableArray *sWindows = nil;
 - (void)_updateStatus
 {
     if ([_hoverLink length]) {
-        [_status setStringValue:_hoverLink];
+        [_status setText:_hoverLink];
     } else if ([[self _currentWebView] isLoading]) {
-        [_status setStringValue:@"Loading..."];
+        [_status setText:@"Loading..."];
     } else {
-        [_status setStringValue:_downloadStatus ? _downloadStatus : @""];
+        [_status setText:_downloadStatus ? _downloadStatus : @""];
     }
 }
 

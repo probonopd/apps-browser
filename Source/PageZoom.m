@@ -73,7 +73,7 @@ void PZApplyZoom(WebView *w)
 
     setZoomFor(site, z);
     setPageZoom(w, z);
-    [[self statusField] setStringValue:
+    [[self statusBar] setText:
         [NSString stringWithFormat:@"Zoom %d%%", (int)(z * 100 + 0.5)]];
 }
 

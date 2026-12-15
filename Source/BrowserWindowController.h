@@ -8,6 +8,7 @@
 #import "TabStrip.h"
 
 @class BrowserTab;
+@class BrowserStatusBar;
 
 @interface BrowserWindowController : NSObject
 {
@@ -21,7 +22,7 @@
     NSSearchField       *_searchField;
     NSTextField         *_urlField;
     LoadingBar          *_progress;
-    NSTextField         *_status;
+    BrowserStatusBar    *_status;
     NSString            *_downloadStatus;  /* shown when nothing is loading */
     NSString            *_hoverLink;       /* the link under the pointer */
     NSMutableArray      *_tabs;
