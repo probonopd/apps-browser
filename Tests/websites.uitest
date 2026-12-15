@@ -31,7 +31,7 @@ assert button "Show Certificate…" in window "google.com"
 click button "All Websites…" in window "google.com"
 wait until window "Cookies and Website Data" timeout 10s
 wait until not exists window "google.com" timeout 5s
-assert text contains "Cookies, storage and caches sites keep on this computer:"
+assert text contains "What sites keep on this computer, and what they may use:"
 assert button "Remove All Data…" in window "Cookies and Website Data"
 
 select menu "Browser/Quit Browser"

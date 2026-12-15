@@ -6,6 +6,7 @@
 
 #import "WebsitesWindow.h"
 #import "SiteData.h"
+#import "Permissions.h"
 #import "CookieList.h"
 #import "AppearanceMetrics.h"
 #import "SheetControls.h"
@@ -15,6 +16,7 @@ static NSString *const kForget = @"Forget";
 static NSString *const kSite = @"Site";
 static NSString *const kSize = @"Size";
 static NSString *const kKinds = @"Kinds";
+static NSString *const kPermissions = @"Permissions";
 
 /* "Cookies, Storage, Cache": what a site keeps, in words. */
 static NSString *kindsText(WebDataTypes types)
@@ -84,7 +86,7 @@ static NSString *sizeText(unsigned long long bytes)
 
 - (id)init
 {
-    CGFloat w = 680.0, h = 520.0, m = METRICS_CONTENT_SIDE_MARGIN, inner = w - 2 * m;
+    CGFloat w = 860.0, h = 520.0, m = METRICS_CONTENT_SIDE_MARGIN, inner = w - 2 * m;
     CGFloat y, top;
     NSScrollView *scroll;
     NSTableColumn *forget;
@@ -102,7 +104,7 @@ static NSString *sizeText(unsigned long long bytes)
     [_window setTitle:@"Cookies and Website Data"];
     [_window setReleasedWhenClosed:NO];
     /* Narrower, the introduction no longer fits beside the search field. */
-    [_window setMinSize:NSMakeSize(680, 400)];
+    [_window setMinSize:NSMakeSize(860, 400)];
 
     remove = [self _button:@"Remove Data" action:@selector(removeSelected:) x:m];
     [self _button:@"Remove All Data…" action:@selector(removeAll:)
@@ -139,7 +141,7 @@ static NSString *sizeText(unsigned long long bytes)
     [intro setBezeled:NO];
     [intro setBordered:NO];
     [intro setDrawsBackground:NO];
-    [intro setStringValue:@"Cookies, storage and caches sites keep on this computer:"];
+    [intro setStringValue:@"What sites keep on this computer, and what they may use:"];
     [intro setAutoresizingMask:NSViewWidthSizable | NSViewMinYMargin];
     [[_window contentView] addSubview:intro];
 
@@ -155,8 +157,9 @@ static NSString *sizeText(unsigned long long bytes)
     [box setTitle:@""];
     [forget setDataCell:box];
     [forget setEditable:YES];
-    [self _column:kSite title:@"Site" width:inner - 130 - 150 - 90 - 30];
+    [self _column:kSite title:@"Site" width:inner - 130 - 150 - 180 - 90 - 30];
     [self _column:kKinds title:@"Keeps" width:150];
+    [self _column:kPermissions title:@"Permissions" width:180];
     [self _column:kSize title:@"Size" width:90];
     [_sites setDataSource:(id)self];
     [_sites setDelegate:(id)self];
@@ -209,6 +212,12 @@ static NSString *sizeText(unsigned long long bytes)
            now, so the setting can be undone. */
         for (NSString *site in SDForgetSites()) {
             if (![sizes objectForKey:site]) {
+                [sizes setObject:[NSNumber numberWithUnsignedLongLong:0] forKey:site];
+            }
+        }
+        /* So is a site with permissions, which are part of what it keeps. */
+        for (NSString *site in PMSitesWithDecisions()) {
+            if ([PMDecisionsTextForSite(site) length] && ![sizes objectForKey:site]) {
                 [sizes setObject:[NSNumber numberWithUnsignedLongLong:0] forKey:site];
             }
         }
@@ -314,6 +323,9 @@ static NSString *sizeText(unsigned long long bytes)
     (void)table;
     if ([identifier isEqualToString:kForget]) {
         return [NSNumber numberWithBool:SDForgetsSite([r objectForKey:kSite])];
+    }
+    if ([identifier isEqualToString:kPermissions]) {
+        return PMDecisionsTextForSite([r objectForKey:kSite]);
     }
     if ([identifier isEqualToString:kKinds]) {
         return kindsText([[r objectForKey:kKinds] unsignedIntegerValue]);

@@ -22,6 +22,10 @@ NSArray *PMPermissions(void);   /* NSNumber of WebPermissions, one bit each */
 NSString *PMNameOfPermission(WebPermissions permission);
 
 PMDecision PMDecisionForSite(NSString *site, WebPermissions permission);
+/* Every site with an answer remembered for some permission. */
+NSArray *PMSitesWithDecisions(void);
+/* "Camera allowed, Notifications blocked": a site's remembered answers. */
+NSString *PMDecisionsTextForSite(NSString *site);
 void PMSetDecisionForSite(NSString *site, WebPermissions permission, PMDecision decision);
 
 /* A pop-up button of Ask / Allow / Block for one permission of site; it

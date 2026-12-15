@@ -42,6 +42,26 @@ NSString *PMNameOfPermission(WebPermissions permission)
     return nil;
 }
 
+NSArray *PMSitesWithDecisions(void)
+{
+    return [[[NSUserDefaults standardUserDefaults] dictionaryForKey:kPermissionsKey] allKeys];
+}
+
+NSString *PMDecisionsTextForSite(NSString *site)
+{
+    NSMutableArray *parts = [NSMutableArray array];
+
+    for (NSNumber *p in PMPermissions()) {
+        PMDecision d = PMDecisionForSite(site, [p unsignedIntegerValue]);
+
+        if (d != PMAsk) {
+            [parts addObject:[NSString stringWithFormat:@"%@ %@",
+                PMNameOfPermission([p unsignedIntegerValue]), d == PMAllow ? @"allowed" : @"blocked"]];
+        }
+    }
+    return [parts componentsJoinedByString:@", "];
+}
+
 PMDecision PMDecisionForSite(NSString *site, WebPermissions permission)
 {
     NSDictionary *all = [[NSUserDefaults standardUserDefaults] dictionaryForKey:kPermissionsKey];
