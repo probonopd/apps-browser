@@ -39,6 +39,7 @@ static const CGFloat kCaptureDot = 8.0;
         _controller = controller;
         _pressedClose = -1;
         _hoverClose = -1;
+        _draggedTab = -1;
         _closeTracking = [[NSMutableArray alloc] init];
     }
     return self;
@@ -418,12 +419,30 @@ static void drawSpeaker(NSRect r, BOOL muted)
         return;
     }
     [_tabView selectTabViewItemAtIndex:i];
+    _draggedTab = i;
+    _dragStartX = p.x;
 }
 
 - (void)mouseDragged:(NSEvent *)e
 {
     BOOL inside;
+    NSPoint p = [self convertPoint:[e locationInWindow] fromView:nil];
 
+    /* Dragging a tab along the strip moves it: once the pointer is over
+       another tab, the dragged one takes that tab's place. */
+    if (_draggedTab >= 0 && fabs(p.x - _dragStartX) > 4.0) {
+        NSInteger count = [_tabView numberOfTabViewItems];
+        NSInteger target = [self tabAtPoint:NSMakePoint(p.x, NSMidY([self tabRect:0]))];
+        if (target < 0) {
+            target = p.x < NSMinX([self tabRect:0]) ? 0 : count - 1;
+        }
+        if (target != _draggedTab) {
+            [_controller moveBrowserTab:[self tabAt:_draggedTab] toIndex:target];
+            _draggedTab = target;
+            [self setNeedsDisplay:YES];
+        }
+        return;
+    }
     if (_pressedClose < 0) {
         return;
     }
@@ -441,6 +460,7 @@ static void drawSpeaker(NSRect r, BOOL muted)
     BOOL close = _closeArmed;
 
     (void)e;
+    _draggedTab = -1;
     _pressedClose = -1;
     _closeArmed = NO;
     [self setNeedsDisplay:YES];

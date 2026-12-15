@@ -44,6 +44,8 @@
 - (BrowserTab *)newTabReturningTab;   /* the tab, for window.open */
 - (void)closeTab:(id)sender;
 - (void)closeBrowserTab:(BrowserTab *)tab;   /* for window.close() */
+/* Puts tab at index in the strip, selected (a tab dragged along it). */
+- (void)moveBrowserTab:(BrowserTab *)tab toIndex:(NSInteger)index;
 - (void)goBack:(id)sender;
 - (void)goForward:(id)sender;
 - (void)reloadOrStop:(id)sender;

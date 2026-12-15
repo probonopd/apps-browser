@@ -22,6 +22,8 @@
     NSInteger _hoverClose;                  /* tab whose X the pointer is on, or -1 */
     NSMutableArray *_closeTracking;         /* tracking rect tags of the X buttons */
     NSSize _trackedLayout;                  /* tab count and width they were made for */
+    NSInteger _draggedTab;                  /* tab being dragged to a new place, or -1 */
+    CGFloat _dragStartX;
 }
 - (id)initWithFrame:(NSRect)frame tabView:(NSTabView *)tabView
          controller:(BrowserWindowController *)controller;

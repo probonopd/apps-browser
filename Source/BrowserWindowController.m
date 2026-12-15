@@ -261,6 +261,24 @@ static NSMutableArray *sWindows = nil;
     [self closeBrowserTab:[self _currentTab]];
 }
 
+- (void)moveBrowserTab:(BrowserTab *)tab toIndex:(NSInteger)index
+{
+    NSTabViewItem *item = [tab tabViewItem];
+
+    if (![_tabs containsObject:tab] || index < 0 || index >= (NSInteger)[_tabs count]) {
+        return;
+    }
+    [[tab retain] autorelease];
+    [[item retain] autorelease];
+    [_tabs removeObject:tab];
+    [_tabs insertObject:tab atIndex:(NSUInteger)index];
+    [_tabView removeTabViewItem:item];
+    [_tabView insertTabViewItem:item atIndex:index];
+    [_tabView selectTabViewItem:item];
+    /* The session keeps the tabs' order. */
+    [self tabDidChangeState:nil];
+}
+
 - (void)closeBrowserTab:(BrowserTab *)tab
 {
     if (!tab || ![_tabs containsObject:tab]) return;
