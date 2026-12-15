@@ -1,0 +1,12 @@
+<!DOCTYPE html>
+<html><head><title>Zoom</title></head>
+<body><p>Zoomed by the browser, the page gets fewer CSS pixels to lay out in.</p>
+<script>
+const start = window.innerWidth;
+addEventListener('resize', () => {
+    if (window.innerWidth < start * 0.95) {
+        document.title = 'zoomed';
+    }
+});
+</script>
+</body></html>
