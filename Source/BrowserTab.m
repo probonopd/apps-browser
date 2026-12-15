@@ -6,6 +6,7 @@
 #import "BrowserTab.h"
 #import "Privacy.h"
 #import "ContentBlocking.h"
+#import "SponsorSkip.h"
 #import "SiteData.h"
 #import "TrackingCodes.h"
 #import "ConnectionSecurity.h"
@@ -38,6 +39,7 @@
     WMEnableWebMIDI(_webView);
     PRPreparePages(_webView);
     CBPrepareView(_webView);
+    SSPrepareView(_webView);
     WSEnableWebSerial(_webView);
 
     _item = [[NSTabViewItem alloc] initWithIdentifier:self];

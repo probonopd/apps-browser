@@ -10,6 +10,7 @@
 #import "Privacy.h"
 #import "ContentBlocking.h"
 #import "FilterListsWindow.h"
+#import "SponsorSkip.h"
 #import "WebsitesWindow.h"
 #import "BrowserWindowController.h"
 #import "BrowserFeatures.h"
@@ -34,6 +35,7 @@ static const CGFloat kRowGap = 8.0;
     NSButton *_blocking;
     NSButton *_thirdPartyCookies;
     NSButton *_doNotTrack;
+    NSButton *_skipSegments;
     CGFloat _y;   /* the top of the next row, from the panel's bottom */
 }
 @end
@@ -94,7 +96,7 @@ static const CGFloat kRowGap = 8.0;
 - (id)init
 {
     NSUserDefaults *ud = [NSUserDefaults standardUserDefaults];
-    CGFloat height = 460.0;
+    CGFloat height = 560.0;
 
     if (!(self = [super init])) {
         return nil;
@@ -158,6 +160,11 @@ static const CGFloat kRowGap = 8.0;
     _blocking = [self _checkbox:@"Block ads, trackers and malware" action:@selector(blockingChanged:)];
     _y -= METRICS_RADIO_BUTTON_LINE_SPACING + kRowGap;
     [self _button:@"Filter Lists\u2026" action:@selector(showFilterLists:)];
+    _y -= METRICS_BUTTON_HEIGHT + kRowGap;
+    _skipSegments = [self _checkbox:@"Skip sponsors in YouTube videos"
+                             action:@selector(skipSegmentsChanged:)];
+    _y -= METRICS_RADIO_BUTTON_LINE_SPACING + kRowGap;
+    [self _button:@"Choose What to Skip\u2026" action:@selector(chooseSegments:)];
     _y -= METRICS_BUTTON_HEIGHT;
 
     /* The rows decide the height: shrink the panel to them, keeping the
@@ -189,6 +196,7 @@ static const CGFloat kRowGap = 8.0;
     [_autoplay setState:PRKeepsAutoplayQuiet() ? NSOnState : NSOffState];
     [_codes setState:PRRemovesTrackingCodes() ? NSOnState : NSOffState];
     [_blocking setState:CBBlocksContent() ? NSOnState : NSOffState];
+    [_skipSegments setState:SSSkipsSegments() ? NSOnState : NSOffState];
     [_panel makeKeyAndOrderFront:nil];
 }
 
@@ -266,6 +274,18 @@ static const CGFloat kRowGap = 8.0;
 - (void)blockingChanged:(id)sender
 {
     CBSetBlocksContent([sender state] == NSOnState);
+}
+
+/* Tabs already open keep what they were opened with. */
+- (void)skipSegmentsChanged:(id)sender
+{
+    SSSetSkipsSegments([sender state] == NSOnState);
+}
+
+- (void)chooseSegments:(id)sender
+{
+    (void)sender;
+    SSShowSettings();
 }
 
 - (void)showFilterLists:(id)sender
