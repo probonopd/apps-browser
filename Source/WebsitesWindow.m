@@ -13,6 +13,24 @@
 static NSString *const kForget = @"Forget";
 static NSString *const kSite = @"Site";
 static NSString *const kSize = @"Size";
+static NSString *const kKinds = @"Kinds";
+
+/* "Cookies, Storage, Cache": what a site keeps, in words. */
+static NSString *kindsText(WebDataTypes types)
+{
+    NSMutableArray *kinds = [NSMutableArray array];
+
+    if (types & WebDataTypeCookies) {
+        [kinds addObject:@"Cookies"];
+    }
+    if (types & WebDataTypeStorage) {
+        [kinds addObject:@"Storage"];
+    }
+    if (types & WebDataTypeCache) {
+        [kinds addObject:@"Cache"];
+    }
+    return [kinds componentsJoinedByString:@", "];
+}
 
 static const CGFloat kCookiesHeight = 150.0;
 
@@ -74,7 +92,7 @@ static NSString *sizeText(unsigned long long bytes)
 
 - (id)init
 {
-    CGFloat w = 560.0, h = 520.0, m = METRICS_CONTENT_SIDE_MARGIN, inner = w - 2 * m;
+    CGFloat w = 680.0, h = 520.0, m = METRICS_CONTENT_SIDE_MARGIN, inner = w - 2 * m;
     CGFloat y, top;
     NSScrollView *scroll;
     NSTableColumn *forget;
@@ -89,10 +107,10 @@ static NSString *sizeText(unsigned long long bytes)
                                           styleMask:NSTitledWindowMask | NSClosableWindowMask
                                                   | NSMiniaturizableWindowMask | NSResizableWindowMask
                                             backing:NSBackingStoreBuffered defer:YES];
-    [_window setTitle:@"Websites"];
+    [_window setTitle:@"Cookies and Website Data"];
     [_window setReleasedWhenClosed:NO];
     /* Narrower, the introduction no longer fits beside the search field. */
-    [_window setMinSize:NSMakeSize(560, 400)];
+    [_window setMinSize:NSMakeSize(680, 400)];
 
     remove = [self _button:@"Remove Data" action:@selector(removeSelected:) x:m];
     [self _button:@"Remove All Data…" action:@selector(removeAll:)
@@ -129,7 +147,7 @@ static NSString *sizeText(unsigned long long bytes)
     [intro setBezeled:NO];
     [intro setBordered:NO];
     [intro setDrawsBackground:NO];
-    [intro setStringValue:@"Sites that keep data on this computer:"];
+    [intro setStringValue:@"Cookies, storage and caches sites keep on this computer:"];
     [intro setAutoresizingMask:NSViewWidthSizable | NSViewMinYMargin];
     [[_window contentView] addSubview:intro];
 
@@ -145,7 +163,8 @@ static NSString *sizeText(unsigned long long bytes)
     [box setTitle:@""];
     [forget setDataCell:box];
     [forget setEditable:YES];
-    [self _column:kSite title:@"Site" width:inner - 130 - 90 - 30];
+    [self _column:kSite title:@"Site" width:inner - 130 - 150 - 90 - 30];
+    [self _column:kKinds title:@"Keeps" width:150];
     [self _column:kSize title:@"Size" width:90];
     [_sites setDataSource:(id)self];
     [_sites setDelegate:(id)self];
@@ -184,12 +203,15 @@ static NSString *sizeText(unsigned long long bytes)
                                                              | WebDataTypeCache
                                            completionHandler:^(NSArray *records) {
         NSMutableDictionary *sizes = [NSMutableDictionary dictionary];
+        NSMutableDictionary *kinds = [NSMutableDictionary dictionary];
         NSMutableArray *rows = [NSMutableArray array];
 
         for (WebDataRecord *r in records) {
             NSString *site = SDSiteForHost([r displayName]);
             unsigned long long size = [[sizes objectForKey:site] unsignedLongLongValue] + [r size];
+            WebDataTypes types = [[kinds objectForKey:site] unsignedIntegerValue] | [r dataTypes];
             [sizes setObject:[NSNumber numberWithUnsignedLongLong:size] forKey:site];
+            [kinds setObject:[NSNumber numberWithUnsignedInteger:types] forKey:site];
         }
         /* A site set to be forgotten is listed even when it keeps nothing
            now, so the setting can be undone. */
@@ -200,7 +222,9 @@ static NSString *sizeText(unsigned long long bytes)
         }
         for (NSString *site in [[sizes allKeys] sortedArrayUsingSelector:@selector(compare:)]) {
             [rows addObject:[NSDictionary dictionaryWithObjectsAndKeys:
-                site, kSite, [sizes objectForKey:site], kSize, nil]];
+                site, kSite, [sizes objectForKey:site], kSize,
+                [kinds objectForKey:site] ? [kinds objectForKey:site] : [NSNumber numberWithUnsignedInteger:0],
+                kKinds, nil]];
         }
         [_all release];
         _all = [rows retain];
@@ -298,6 +322,9 @@ static NSString *sizeText(unsigned long long bytes)
     (void)table;
     if ([identifier isEqualToString:kForget]) {
         return [NSNumber numberWithBool:SDForgetsSite([r objectForKey:kSite])];
+    }
+    if ([identifier isEqualToString:kKinds]) {
+        return kindsText([[r objectForKey:kKinds] unsignedIntegerValue]);
     }
     if ([identifier isEqualToString:kSize]) {
         return sizeText([[r objectForKey:kSize] unsignedLongLongValue]);

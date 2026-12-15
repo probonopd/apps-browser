@@ -1,6 +1,6 @@
 #!/usr/bin/env run_uitest
 # Browser: the lock shows what a site keeps and whether Browser forgets it
-# when you leave it; Window > Websites lists every site. Needs the network.
+# when you leave it; Cookies and Website Data lists every site. Needs the network.
 #
 # Run with: run_uitest Tests/websites.uitest (Browser installed in SYSTEM)
 
@@ -10,7 +10,8 @@ wait 5s
 target application "Browser"
 wait until window "New Tab" timeout 30s
 
-assert menu item "Window/Websites" exists
+assert menu item "Window/Cookies and Website Data" exists
+assert menu item "Browser/Cookies and Website Data" exists
 
 # www.google.com sets cookies from its first page.
 select menu "File/Open Location…"
@@ -28,10 +29,10 @@ assert button "Show Certificate…" in window "google.com"
 
 # All Websites ends the sheet and opens the list.
 click button "All Websites…" in window "google.com"
-wait until window "Websites" timeout 10s
+wait until window "Cookies and Website Data" timeout 10s
 wait until not exists window "google.com" timeout 5s
-assert text contains "Sites that keep data on this computer:"
-assert button "Remove All Data…" in window "Websites"
+assert text contains "Cookies, storage and caches sites keep on this computer:"
+assert button "Remove All Data…" in window "Cookies and Website Data"
 
 select menu "Browser/Quit Browser"
 wait until not exists application "Browser" timeout 20s

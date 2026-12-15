@@ -57,6 +57,9 @@ static void addPreferencesItem(NSMenu *app)
 {
     [app insertItemWithTitle:@"Preferences\u2026" action:@selector(showPreferences:)
                keyEquivalent:@"," atIndex:1];
+    /* Next to the settings, where people look for what sites keep. */
+    [app insertItemWithTitle:@"Cookies and Website Data" action:@selector(showWebsites:)
+               keyEquivalent:@"" atIndex:2];
     [app insertItem:[NSMenuItem separatorItem] atIndex:1];
 }
 
@@ -124,7 +127,7 @@ static NSMenu *buildMenu(void)
     addFullScreenItem(view);
     addDeveloperMenu(view);
     BFAddMenuItems(menu);   /* Find, View, Window › Downloads (BrowserFeatures.h) */
-    [[[menu itemWithTitle:@"Window"] submenu] addItemWithTitle:@"Websites"
+    [[[menu itemWithTitle:@"Window"] submenu] addItemWithTitle:@"Cookies and Website Data"
                                                         action:@selector(showWebsites:)
                                                  keyEquivalent:@""];
     return [menu autorelease];
