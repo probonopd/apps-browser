@@ -78,6 +78,9 @@ static void addDeveloperMenu(NSMenu *view)
                                                     keyEquivalent:@"i"];
 
     [tools setKeyEquivalentModifierMask:NSCommandKeyMask | NSAlternateKeyMask];
+    tools = (NSMenuItem *)[developer addItemWithTitle:@"View Source"
+                                               action:@selector(viewSource:) keyEquivalent:@"u"];
+    [tools setKeyEquivalentModifierMask:NSCommandKeyMask | NSAlternateKeyMask];
     [developer addItem:[NSMenuItem separatorItem]];
     [[developer addItemWithTitle:@"Web MIDI Test Page" action:@selector(openTestPage:)
                    keyEquivalent:@""] setRepresentedObject:@"WebMIDITest"];
@@ -284,6 +287,32 @@ static NSMenu *buildWebAppMenu(void)
     WIFindInspector([view mainFrameURL], [view mainFrameTitle],
                     self, @selector(openInspector:));
 }
+/* The bytes of a page in the encoding the page says it has: the common
+   Western ones by name, UTF-8 for the rest, which most pages are. */
+static NSString *decodeSource(NSData *data, NSString *charset)
+{
+    NSString *c = [charset lowercaseString];
+    NSStringEncoding e = NSUTF8StringEncoding;
+    NSString *s;
+
+    if ([c isEqualToString:@"windows-1252"] || [c isEqualToString:@"iso-8859-1"]) {
+        e = NSWindowsCP1252StringEncoding;
+    } else if ([c isEqualToString:@"iso-8859-15"]) {
+        e = NSISOLatin9StringEncoding;
+    }
+    s = [[[NSString alloc] initWithData:data encoding:e] autorelease];
+    /* Bytes that are not what the page claims: said so, not guessed at. */
+    return s ? s : [NSString stringWithFormat:@"[The page's source is not valid %@ text.]",
+                                              charset ? charset : @"UTF-8"];
+}
+
+static NSString *escapeHTML(NSString *s)
+{
+    s = [s stringByReplacingOccurrencesOfString:@"&" withString:@"&amp;"];
+    s = [s stringByReplacingOccurrencesOfString:@"<" withString:@"&lt;"];
+    return [s stringByReplacingOccurrencesOfString:@">" withString:@"&gt;"];
+}
+
 /* Web MIDI and Web Serial are only for secure pages, and a page from
    localhost is one: the bundled test pages are shown as if they came from
    there, so no server has to run to try them. */
@@ -307,6 +336,35 @@ static NSMenu *buildWebAppMenu(void)
     }
     [[tab webView] loadHTMLString:html
                           baseURL:[NSString stringWithFormat:@"http://localhost/%@.html", name]];
+}
+/* The page's source as the server sent it, in a new tab of this window. */
+- (void)viewSource:(id)s
+{
+    BrowserWindowController *c = [self _controller];
+    WebView *view = [[c _currentTab] webView];
+    NSString *url = [view mainFrameURL];
+
+    (void)s;
+    if (!view || ![url length]) {
+        NSBeep();
+        return;
+    }
+    [view evaluateJavaScript:@"document.characterSet" completionHandler:^(NSString *charset, NSError *e) {
+        (void)e;
+        [view fetchMainResourceData:^(NSData *data) {
+            NSString *html;
+            if (!data) {
+                NSBeep();
+                return;
+            }
+            html = [NSString stringWithFormat:
+                @"<html><head><meta charset='utf-8'><title>Source of %@</title></head>"
+                 "<body style='margin:8px'><pre style='white-space:pre-wrap;"
+                 "font:12px monospace'>%@</pre></body></html>",
+                escapeHTML(url), escapeHTML(decodeSource(data, charset))];
+            [[[c newTabReturningTab] webView] loadHTMLString:html baseURL:nil];
+        }];
+    }];
 }
 - (void)toggleFullScreen:(id)s
 {
