@@ -6,12 +6,14 @@
 #import "AddressSuggestions.h"
 #import "BookmarksHistory.h"
 #import "Bookmarks.h"
+#import "SiteIcons.h"
 #import "History.h"
 #import "BrowserWindowController.h"
 
 #define ASRowHeight 22.0
 #define ASMaxRows 8
 #define ASMaxBookmarks 3
+#define ASIconSpace 20.0   /* a 16 point site icon and its gap */
 
 /* A list that never takes the keyboard from the address field. */
 @interface BHSuggestionsPanel : NSPanel
@@ -70,6 +72,7 @@ static NSString *fit(NSString *s, NSFont *font, CGFloat width)
         NSColor *dim = sel ? [NSColor selectedTextColor] : [NSColor disabledControlTextColor];
         NSString *title = [it objectForKey:BHEntryTitle];
         NSString *mark = [it objectForKey:@"Bookmark"] ? @"★ " : @"";
+        NSImage *icon;
 
         if (sel) {
             [[NSColor selectedTextBackgroundColor] set];
@@ -77,8 +80,15 @@ static NSString *fit(NSString *s, NSFont *font, CGFloat width)
         }
         if (![title length])
             title = BHShortURL([it objectForKey:BHEntryURL]);
-        title = fit([mark stringByAppendingString:title], big, titleW - 16);
-        [title drawAtPoint:NSMakePoint(10, NSMinY(row) + 3)
+        /* The site's icon first, as in tabs, history and bookmarks. */
+        icon = SIIconForURL([it objectForKey:BHEntryURL]);
+        if (icon) {
+            [icon drawInRect:NSMakeRect(8, NSMinY(row) + floor((ASRowHeight - 16) / 2), 16, 16)
+                    fromRect:NSZeroRect operation:NSCompositeSourceOver fraction:1.0
+              respectFlipped:YES hints:nil];
+        }
+        title = fit([mark stringByAppendingString:title], big, titleW - 16 - ASIconSpace);
+        [title drawAtPoint:NSMakePoint(10 + ASIconSpace, NSMinY(row) + 3)
             withAttributes:[NSDictionary dictionaryWithObjectsAndKeys:
                                big, NSFontAttributeName, fg, NSForegroundColorAttributeName, nil]];
         [fit(BHShortURL([it objectForKey:BHEntryURL]), small, NSWidth(b) - titleW - 12)
