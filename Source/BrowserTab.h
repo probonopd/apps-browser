@@ -28,6 +28,7 @@
     BOOL                    _pinned;       /* kept narrow, at the left */
     WebUserScript          *_scriptlets;   /* the site's, from the filter lists */
     NSArray                *_scriptletCalls;
+    NSString               *_httpFallback; /* a typed host tried over https: http if that fails */
 }
 
 - (id)initWithController:(BrowserWindowController *)controller;
@@ -48,6 +49,9 @@
 - (double)progress;
 - (BOOL)isLoading;
 - (void)loadURLString:(NSString *)s;
+/* A host typed without a scheme, as https://host: if that fails to load,
+ * the same address is tried once over http. */
+- (void)loadTypedHostURLString:(NSString *)s;
 /* A restored tab in the background: shows title and loads url only when
  * it is first selected, so a session of many tabs does not load them all
  * at once on a small machine. */

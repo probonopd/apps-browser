@@ -98,6 +98,7 @@
     [_icon release];
     [_scriptlets release];
     [_scriptletCalls release];
+    [_httpFallback release];
     [super dealloc];
 }
 
@@ -118,8 +119,24 @@
     _typedAddress = [s copy];
 }
 
+/* After WebKit is done with the failed load: it still commits its own
+ * error page for it, which would replace a load started now. */
+- (void)_loadHTTPFallback
+{
+    [self performSelector:@selector(loadURLString:) withObject:[[_httpFallback copy] autorelease]
+               afterDelay:0];
+    DESTROY(_httpFallback);
+}
+
+- (void)loadTypedHostURLString:(NSString *)s
+{
+    [self loadURLString:s];
+    ASSIGN(_httpFallback, [@"http://" stringByAppendingString:[s substringFromIndex:[@"https://" length]]]);
+}
+
 - (void)loadURLString:(NSString *)s
 {
+    DESTROY(_httpFallback);
     [_deferredURL release];
     _deferredURL = nil;
     [_webView setMainFrameURL:s];
@@ -269,6 +286,8 @@ static NSString *const BrowserReturnSubmitsLikeClick =
 - (void)webView:(WebView *)s didCommitLoadForFrame:(id)f
 {
     (void)f;
+    /* Loaded: later failures of the tab are shown, not retried. */
+    DESTROY(_httpFallback);
     [s evaluateJavaScript:BrowserReturnSubmitsLikeClick completionHandler:nil];
     BFPageDidCommit(self);   /* zoom, right-click menu, find */
     /* Another page, maybe another site: its icon comes when known. */
@@ -386,6 +405,13 @@ static NSString *const BrowserReturnSubmitsLikeClick =
     _loading = NO;
     _progress = 0.0;
     [_controller tabDidChangeState:self];
+    /* The user typed only a host: no https was asked for, so the host is
+       reached over http (a router with a self-made certificate, a server
+       without TLS), as the lock then shows, rather than warned about. */
+    if (_httpFallback) {
+        [self _loadHTTPFallback];
+        return;
+    }
     CSWarnAboutCertificate(s, certificate, errors, url, [_controller window]);
 }
 
@@ -401,6 +427,14 @@ static NSString *const BrowserReturnSubmitsLikeClick =
          && [e code] == WebKitErrorFrameLoadInterruptedByPolicyChange)
         || ([[e domain] isEqualToString:NSURLErrorDomain] && [e code] == NSURLErrorCancelled)) {
         [_controller tabDidChangeState:self];
+        return;
+    }
+
+    /* A typed host without TLS (a router, a local server): reached over
+       http, as other browsers do, rather than an error. The lock shows
+       that the connection is not secure. */
+    if (_httpFallback) {
+        [self _loadHTTPFallback];
         return;
     }
 

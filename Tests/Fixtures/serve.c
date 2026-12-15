@@ -43,6 +43,12 @@ static void answer(int c, const char *path)
         }
         seen += (size_t)r;
         buf[seen] = 0;
+        /* A TLS hello (record type 22): this server has no TLS, and closes
+           the connection as such a server does, rather than wait for a
+           request line that never comes. */
+        if ((unsigned char)buf[0] == 0x16) {
+            return;
+        }
         if (strstr(buf, "\r\n\r\n") || strstr(buf, "\n\n")) {
             break;
         }

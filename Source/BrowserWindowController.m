@@ -410,10 +410,21 @@ static NSMutableArray *sWindows = nil;
 - (void)urlEntered:(id)sender
 {
     (void)sender;
-    NSString *u = [self _normalizeInput:[_urlField stringValue]];
+    NSString *typed = [_urlField stringValue];
+    NSString *u = [self _normalizeInput:typed];
     [[self _currentTab] setTypedAddress:nil];
     if (u) {
-        [self loadURLString:u];
+        if ([u hasPrefix:@"https://"] && [typed rangeOfString:@"://"].location == NSNotFound
+            && [u hasSuffix:[typed stringByTrimmingCharactersInSet:
+                                [NSCharacterSet whitespaceAndNewlineCharacterSet]]]) {
+            BrowserTab *tab = [self _currentTab];
+            if (tab) {
+                [_urlField setStringValue:u];
+                [tab loadTypedHostURLString:u];
+            }
+        } else {
+            [self loadURLString:u];
+        }
         /* The page takes the keyboard, as in other browsers, and the
            address field shows where the tab really is from now on (an
            address that turned into a download leaves the page as it was). */

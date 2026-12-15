@@ -1,0 +1,22 @@
+#!/usr/bin/env run_uitest
+# Browser: an address typed without http:// or https:// is tried over https
+# first; a server without TLS is then reached over http instead of showing
+# an error.
+#
+# Run with: run_uitest Tests/https-fallback.uitest (Browser installed in SYSTEM)
+
+shell "${testdir}/Fixtures/serve.sh ${testdir}/Fixtures/link.html 8778 >/dev/null 2>&1 &"
+shell "/System/Applications/Browser.app/Browser -RestoreSession NO >/dev/null 2>&1 &"
+wait 5s
+target application "Browser"
+wait until window "New Tab" timeout 30s
+
+select menu "File/Open Location…"
+shell "sleep 0.3; xdotool type --delay 1 '127.0.0.1:8778'"
+press key "Return"
+wait until textfield "http://127.0.0.1:8778/" timeout 20s
+assert not exists window "Failed to load"
+
+select menu "Browser/Quit Browser"
+wait until not exists application "Browser" timeout 20s
+shell "pkill -f Fixtures/serve"
