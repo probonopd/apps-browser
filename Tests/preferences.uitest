@@ -5,6 +5,8 @@
 # Run with: run_uitest Tests/preferences.uitest (Browser installed in SYSTEM)
 
 # Last time's windows would come back instead of a new one.
+# The defaults are checked: the user's own settings wait aside.
+shell "${testdir}/Fixtures/defaults-state.sh save PreventCrossSiteTracking RemoveTrackingCodes KeepAutoplayQuiet BlockThirdPartyCookies SendDoNotTrack BlockContent SkipVideoSegments SkipVideoSegmentCategories"
 shell "/System/Applications/Browser.app/Browser -RestoreSession NO >/dev/null 2>&1 &"
 wait 5s
 target application "Browser"
@@ -43,3 +45,4 @@ wait until popup "DuckDuckGo" in window "Preferences" timeout 5s
 
 select menu "Browser/Quit Browser"
 wait until not exists application "Browser" timeout 15s
+shell "${testdir}/Fixtures/defaults-state.sh restore"
