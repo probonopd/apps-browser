@@ -174,6 +174,10 @@ int main(void)
          && trig([rules objectAtIndex:3], @"if-top-url") != nil,
          "$important blocks come after the exceptions they override, before $document");
 
+    set = rulesFor(@"127.0.0.1##.banner\n127.0.0.1##a[href$=\".exe\"]");
+    PASS([[set networkRules] count] == 0 && [[set cosmeticRules] count] == 2,
+         "a filter for an address is no hosts file line");
+
     PASS(only([rulesFor(@"||x.com/#hash") networkRules]) != nil, "a # in a URL pattern is no cosmetic filter");
     PASS(only([rulesFor(@"##a[href$=\".exe\"]") cosmeticRules]) != nil, "a $ in a selector is no option");
 

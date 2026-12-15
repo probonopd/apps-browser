@@ -363,6 +363,20 @@ static NSString *FRHostOfHostsLine(NSString *line)
     if (!([line hasPrefix:@"0.0.0.0"] || [line hasPrefix:@"127.0.0.1"] || [line hasPrefix:@"::"])) {
         return nil;
     }
+    /* The address must stand alone before the host: "127.0.0.1##.ad" is a
+       filter for that address, not a hosts line. */
+    {
+        NSRange gap = [line rangeOfCharacterFromSet:[NSCharacterSet whitespaceCharacterSet]];
+        static NSSet *addresses;
+
+        if (!addresses) {
+            addresses = [[NSSet alloc] initWithObjects:@"0.0.0.0", @"127.0.0.1", @"::", @"::0", @"::1", nil];
+        }
+        if (gap.location == NSNotFound
+            || ![addresses containsObject:[line substringToIndex:gap.location]]) {
+            return nil;
+        }
+    }
     parts = [[line componentsSeparatedByCharactersInSet:[NSCharacterSet whitespaceCharacterSet]]
              filteredArrayUsingPredicate:[NSPredicate predicateWithFormat:@"length > 0"]];
     if ([parts count] < 2) {
