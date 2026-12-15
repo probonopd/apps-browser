@@ -216,6 +216,7 @@ static void emptyMenu(NSMenu *m)
     i = addItem(bookmarks, @"Show All Bookmarks", @selector(showAllBookmarks:), @"b");
     [i setKeyEquivalentModifierMask:NSCommandKeyMask | NSAlternateKeyMask];
     addItem(bookmarks, @"Import Bookmarks…", @selector(importBookmarks:), nil);
+    addItem(bookmarks, @"Export Bookmarks…", @selector(exportBookmarks:), nil);
     menu = BHMenuForFolder([b menu], @"Bookmarks Menu");
     if ([[[b menu] objectForKey:BHChildren] count]) {
         [bookmarks addItem:[NSMenuItem separatorItem]];
@@ -242,6 +243,7 @@ static void emptyMenu(NSMenu *m)
 - (void)showAllBookmarks:(id)sender  { (void)sender; BHShowLibrary(NO); }
 - (void)addBookmark:(id)sender       { (void)sender; BHAddBookmarkForFrontWindow(); }
 - (void)importBookmarks:(id)sender   { (void)sender; BHRunImportPanel(); }
+- (void)exportBookmarks:(id)sender   { (void)sender; BHRunExportPanel(); }
 
 - (void)clearHistory:(id)sender
 {

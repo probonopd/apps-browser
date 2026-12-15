@@ -382,6 +382,51 @@ static NSString *attribute(NSString *tag, NSString *name)
     return decodeEntities([tag substringWithRange:NSMakeRange(start, end - start)]);
 }
 
+static NSString *escapedForHTML(NSString *s)
+{
+    s = [s stringByReplacingOccurrencesOfString:@"&" withString:@"&amp;"];
+    s = [s stringByReplacingOccurrencesOfString:@"<" withString:@"&lt;"];
+    s = [s stringByReplacingOccurrencesOfString:@">" withString:@"&gt;"];
+    return [s stringByReplacingOccurrencesOfString:@"\"" withString:@"&quot;"];
+}
+
+static void appendFolder(NSMutableString *out, NSDictionary *folder, NSUInteger depth)
+{
+    NSString *pad = [@"" stringByPaddingToLength:depth * 4 withString:@" " startingAtIndex:0];
+
+    [out appendFormat:@"%@<DL><p>\n", pad];
+    for (NSDictionary *item in [folder objectForKey:BHChildren]) {
+        if (BHIsFolder(item)) {
+            [out appendFormat:@"%@    <DT><H3>%@</H3>\n", pad,
+                              escapedForHTML([item objectForKey:BHTitle] ?: @"")];
+            appendFolder(out, item, depth + 1);
+        } else {
+            [out appendFormat:@"%@    <DT><A HREF=\"%@\">%@</A>\n", pad,
+                              escapedForHTML([item objectForKey:BHURL] ?: @""),
+                              escapedForHTML([item objectForKey:BHTitle] ?: @"")];
+        }
+    }
+    [out appendFormat:@"%@</DL><p>\n", pad];
+}
+
+- (BOOL)exportHTMLFile:(NSString *)path error:(NSString **)why
+{
+    NSMutableString *out = [NSMutableString stringWithString:
+        @"<!DOCTYPE NETSCAPE-Bookmark-file-1>\n"
+         "<META HTTP-EQUIV=\"Content-Type\" CONTENT=\"text/html; charset=UTF-8\">\n"
+         "<TITLE>Bookmarks</TITLE>\n<H1>Bookmarks</H1>\n"];
+    NSError *error = nil;
+
+    appendFolder(out, [self menu], 0);
+    if (![out writeToFile:path atomically:YES encoding:NSUTF8StringEncoding error:&error]) {
+        if (why) {
+            *why = [error localizedDescription] ?: @"The file could not be written.";
+        }
+        return NO;
+    }
+    return YES;
+}
+
 - (NSUInteger)importHTMLFile:(NSString *)path folderTitle:(NSString **)folderTitle
                        error:(NSString **)why
 {
@@ -612,6 +657,25 @@ void BHAddBookmarkTitled(NSString *title, NSString *url, NSWindow *parent)
 }
 
 /* ---- Import Bookmarks… ---- */
+
+void BHRunExportPanel(void)
+{
+    NSSavePanel *sp = [NSSavePanel savePanel];
+    NSString *why = nil;
+
+    [sp setTitle:@"Export Bookmarks"];
+    [sp setRequiredFileType:@"html"];
+    /* Without a folder the panel starts in the app's own, which is not
+       writable. */
+    if ([sp runModalForDirectory:[NSSearchPathForDirectoriesInDomains(NSDocumentDirectory,
+                                      NSUserDomainMask, YES) objectAtIndex:0]
+                            file:@"Bookmarks.html"] != NSOKButton) {
+        return;
+    }
+    if (![[BHBookmarks sharedBookmarks] exportHTMLFile:[sp filename] error:&why]) {
+        NSRunAlertPanel(@"The bookmarks couldn't be exported.", @"%@", @"OK", nil, nil, why);
+    }
+}
 
 void BHRunImportPanel(void)
 {

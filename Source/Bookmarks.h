@@ -56,4 +56,7 @@ BOOL BHIsFolder(NSDictionary *item);
    Returns the number of bookmarks, or 0 and a reason. */
 - (NSUInteger)importHTMLFile:(NSString *)path folderTitle:(NSString **)folderTitle
                        error:(NSString **)why;
+/* The Bookmarks Menu as a Netscape-format bookmarks file, which other
+   browsers import. NO and a reason when it cannot be written. */
+- (BOOL)exportHTMLFile:(NSString *)path error:(NSString **)why;
 @end
