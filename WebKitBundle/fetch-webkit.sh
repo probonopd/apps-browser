@@ -58,7 +58,7 @@ get nextbsd-webkit-support "nextbsd-webkit-support-$arch.tar.gz"
 # Browser was written against: it is a thin layer over libWPEWebKit, and
 # Browser needs more of it than the release has. WebKit itself is not built.
 wrapper_repo=probonopd/WebKit
-wrapper_commit=49d62741737de548a55197571df4d210b4964006
+wrapper_commit=a4dd46ddb84ecbe79db494c891cfbf070681c1bc
 wrapper_dir=Source/WebKit/UIProcess/API/wpe/gnustep
 wrapper_files="GSWebBackForwardList.h GSWebBackForwardList.m GSWebBackForwardListInternal.h
 GSWebCertificate.h GSWebCertificate.m GSWebCertificateInternal.h
@@ -69,6 +69,7 @@ GSWebFrame.h GSWebFrame.m GSWebFrameInternal.h
 GSWebNotification.h GSWebNotification.m
 GSWebPreferences.h GSWebPreferences.m GSWebRunLoop.h GSWebRunLoop.m
 GSWebUserContent.h GSWebUserContent.m GSWebUserContentInternal.h
+GSWebProcessExtension.c
 WebKitGNUstep.h WebView.h WebView.m"
 wrapper_src=$download/wrapper-$wrapper_commit
 for f in $wrapper_files; do
@@ -111,6 +112,13 @@ rm -f "$fw/libWebKit.so" "$fw"/Headers/*
 "$CC" -shared -o "$fw/libWebKit.so" "$stage"/wrapper/*.o \
     -L"$wk/Libraries" -lWPEWebKit-2.0 "$sup/lib/libsoup-3.0.so.0" $(gnustep-config --gui-libs) \
     $(pkg-config --libs glib-2.0 gobject-2.0 gio-2.0)
+# WebKit loads this into every web process; WebView finds it next to itself.
+mkdir -p "$fw/WebProcessExtensions"
+"$CC" -shared -fPIC -o "$fw/WebProcessExtensions/libGSWebProcessExtension.so" \
+    "$wrapper_src/GSWebProcessExtension.c" \
+    -I"$wpe_headers" -I"$here/shim" $(pkg-config --cflags glib-2.0 gio-2.0) \
+    -L"$wk/Libraries" -lWPEWebKit-2.0 "$sup/lib/libsoup-3.0.so.0" \
+    $(pkg-config --libs glib-2.0 gobject-2.0)
 # Installed under their API names, as WebKit's own build does.
 for h in WebView.h WebKitGNUstep.h; do
 	cp -p "$wrapper_src/$h" "$fw/Headers/"

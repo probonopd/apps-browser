@@ -13,6 +13,8 @@ BOOL PRPreventsCrossSiteTracking(void);
 void PRSetPreventsCrossSiteTracking(BOOL flag);
 BOOL PRBlocksThirdPartyCookies(void);
 void PRSetBlocksThirdPartyCookies(BOOL flag);
+BOOL PRSendsDoNotTrack(void);
+void PRSetSendsDoNotTrack(BOOL flag);
 BOOL PRRemovesTrackingCodes(void);
 void PRSetRemovesTrackingCodes(BOOL flag);
 BOOL PRKeepsAutoplayQuiet(void);

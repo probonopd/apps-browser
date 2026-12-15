@@ -33,6 +33,7 @@ static const CGFloat kRowGap = 8.0;
     NSButton *_codes;
     NSButton *_blocking;
     NSButton *_thirdPartyCookies;
+    NSButton *_doNotTrack;
     CGFloat _y;   /* the top of the next row, from the panel's bottom */
 }
 @end
@@ -144,6 +145,8 @@ static const CGFloat kRowGap = 8.0;
     _thirdPartyCookies = [self _checkbox:@"Block cookies from other sites"
                                   action:@selector(thirdPartyCookiesChanged:)];
     _y -= METRICS_RADIO_BUTTON_LINE_SPACING;
+    _doNotTrack = [self _checkbox:@"Ask websites not to track me" action:@selector(doNotTrackChanged:)];
+    _y -= METRICS_RADIO_BUTTON_LINE_SPACING;
     _codes = [self _checkbox:@"Remove tracking codes from addresses" action:@selector(codesChanged:)];
     _y -= METRICS_RADIO_BUTTON_LINE_SPACING;
     _autoplay = [self _checkbox:@"Keep videos quiet until I play them" action:@selector(autoplayChanged:)];
@@ -182,6 +185,7 @@ static const CGFloat kRowGap = 8.0;
     [_restore setState:BSRestoresSession() ? NSOnState : NSOffState];
     [_tracking setState:PRPreventsCrossSiteTracking() ? NSOnState : NSOffState];
     [_thirdPartyCookies setState:PRBlocksThirdPartyCookies() ? NSOnState : NSOffState];
+    [_doNotTrack setState:PRSendsDoNotTrack() ? NSOnState : NSOffState];
     [_autoplay setState:PRKeepsAutoplayQuiet() ? NSOnState : NSOffState];
     [_codes setState:PRRemovesTrackingCodes() ? NSOnState : NSOffState];
     [_blocking setState:CBBlocksContent() ? NSOnState : NSOffState];
@@ -241,6 +245,11 @@ static const CGFloat kRowGap = 8.0;
 - (void)thirdPartyCookiesChanged:(id)sender
 {
     PRSetBlocksThirdPartyCookies([sender state] == NSOnState);
+}
+
+- (void)doNotTrackChanged:(id)sender
+{
+    PRSetSendsDoNotTrack([sender state] == NSOnState);
 }
 
 - (void)codesChanged:(id)sender

@@ -5,7 +5,7 @@
  */
 
 /* WPE's headers name these libsoup types only through pointers, and the
- * GNUstep API uses no more of libsoup than the cookie accessors below, which
+ * GNUstep API uses no more of libsoup than the cookie and header accessors below, which
  * it links from the libsoup the release bundles: so building it needs no
  * libsoup headers. The prototypes are libsoup 3's. */
 #include <glib.h>
@@ -23,3 +23,4 @@ const char *soup_cookie_get_path(SoupCookie *cookie);
 GDateTime *soup_cookie_get_expires(SoupCookie *cookie);
 gboolean soup_cookie_get_secure(SoupCookie *cookie);
 gboolean soup_cookie_get_http_only(SoupCookie *cookie);
+void soup_message_headers_replace(SoupMessageHeaders *hdrs, const char *name, const char *value);

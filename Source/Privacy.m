@@ -11,6 +11,7 @@ static NSString *const kTrackingKey = @"PreventCrossSiteTracking";
 static NSString *const kAutoplayKey = @"KeepAutoplayQuiet";
 static NSString *const kTrackingCodesKey = @"RemoveTrackingCodes";
 static NSString *const kThirdPartyCookiesKey = @"BlockThirdPartyCookies";
+static NSString *const kDoNotTrackKey = @"SendDoNotTrack";
 
 static void registerDefaults(void)
 {
@@ -22,7 +23,8 @@ static void registerDefaults(void)
                 [NSNumber numberWithBool:YES], kTrackingKey,
                 [NSNumber numberWithBool:YES], kAutoplayKey,
                 [NSNumber numberWithBool:YES], kTrackingCodesKey,
-                [NSNumber numberWithBool:YES], kThirdPartyCookiesKey, nil]];
+                [NSNumber numberWithBool:YES], kThirdPartyCookiesKey,
+                [NSNumber numberWithBool:YES], kDoNotTrackKey, nil]];
         done = YES;
     }
 }
@@ -48,6 +50,18 @@ BOOL PRBlocksThirdPartyCookies(void)
 void PRSetBlocksThirdPartyCookies(BOOL flag)
 {
     [[NSUserDefaults standardUserDefaults] setBool:flag forKey:kThirdPartyCookiesKey];
+    PRApplyPrivacySettings();
+}
+
+BOOL PRSendsDoNotTrack(void)
+{
+    registerDefaults();
+    return [[NSUserDefaults standardUserDefaults] boolForKey:kDoNotTrackKey];
+}
+
+void PRSetSendsDoNotTrack(BOOL flag)
+{
+    [[NSUserDefaults standardUserDefaults] setBool:flag forKey:kDoNotTrackKey];
     PRApplyPrivacySettings();
 }
 
@@ -81,6 +95,11 @@ void PRApplyPrivacySettings(void)
 
     [WebView setPreventsCrossSiteTracking:PRPreventsCrossSiteTracking()];
     [WebView setBlocksThirdPartyCookies:PRBlocksThirdPartyCookies()];
+    /* Do Not Track, and its successor Global Privacy Control, which some
+       laws make binding: both say the same, so both are sent. */
+    [WebView setAdditionalRequestHeaders:PRSendsDoNotTrack()
+        ? [NSDictionary dictionaryWithObjectsAndKeys:@"1", @"DNT", @"1", @"Sec-GPC", nil]
+        : [NSDictionary dictionary]];
     /* Muted videos may still play by themselves: sites use them in place
        of animated pictures. */
     [prefs setAutoplayPolicy:PRKeepsAutoplayQuiet() ? WebAutoplayAllowedWithoutSound
