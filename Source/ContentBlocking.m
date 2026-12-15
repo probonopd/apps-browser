@@ -156,14 +156,32 @@ static NSString *CBSignature(void)
     return [NSString stringWithFormat:@"v%d:%@", kRulesVersion, [parts componentsJoinedByString:@","]];
 }
 
+/* A compile that was cut short (Browser quit or killed meanwhile) leaves
+ * WebKit's temporary file behind, tens of megabytes each; only the
+ * compiled lists themselves are kept. Called before anything compiles. */
+static void CBRemoveLeftovers(NSString *dir)
+{
+    NSFileManager *fm = [NSFileManager defaultManager];
+    NSSet *kept = [NSSet setWithObjects:[@"ContentRuleList-" stringByAppendingString:kNetworkID],
+                   [@"ContentRuleList-" stringByAppendingString:kCosmeticID], nil];
+
+    for (NSString *name in [fm contentsOfDirectoryAtPath:dir error:NULL]) {
+        if (![kept containsObject:name]) {
+            [fm removeItemAtPath:[dir stringByAppendingPathComponent:name] error:NULL];
+        }
+    }
+}
+
 static WebContentRuleListStore *CBStore(void)
 {
     if (!sStore) {
         NSString *caches = [NSSearchPathForDirectoriesInDomains(NSCachesDirectory, NSUserDomainMask, YES)
                                objectAtIndex:0];
-        sStore = [[WebContentRuleListStore alloc] initWithDirectory:
-            [[caches stringByAppendingPathComponent:@"Browser"]
-                stringByAppendingPathComponent:@"ContentRules"]];
+        NSString *dir = [[caches stringByAppendingPathComponent:@"Browser"]
+                            stringByAppendingPathComponent:@"ContentRules"];
+
+        CBRemoveLeftovers(dir);
+        sStore = [[WebContentRuleListStore alloc] initWithDirectory:dir];
     }
     return sStore;
 }
@@ -309,6 +327,10 @@ static void CBFinished(void)
                 [NSNumber numberWithUnsignedInteger:lists], @"Lists",
                 [done valueForKey:@"identifier"], @"Identifiers", nil]
                                                   forKey:kCompiledKey];
+        /* Written out at once: rules that took minutes to make must not be
+           made again because Browser was ended before its defaults were
+           saved. */
+        [[NSUserDefaults standardUserDefaults] synchronize];
         if (CBBlocksContent()) {
             CBPutInForce(done);
         }
