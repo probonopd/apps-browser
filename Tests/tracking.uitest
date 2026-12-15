@@ -5,6 +5,8 @@
 # Run with: run_uitest Tests/tracking.uitest (Browser installed in SYSTEM)
 
 # Last time's windows would come back instead of a new one.
+# The default is checked: the user's own setting waits aside.
+shell "${testdir}/Fixtures/defaults-state.sh save RemoveTrackingCodes"
 shell "/System/Applications/Browser.app/Browser -RestoreSession NO >/dev/null 2>&1 &"
 wait 5s
 target application "Browser"
@@ -20,3 +22,4 @@ wait until window "Example Domain" timeout 15s
 
 select menu "Browser/Quit Browser"
 wait until not exists application "Browser" timeout 20s
+shell "${testdir}/Fixtures/defaults-state.sh restore"

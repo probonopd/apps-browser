@@ -28,13 +28,16 @@ wait until button "Not secure" timeout 30s
 select menu "File/Open Location…"
 shell "sleep 0.3; xdotool type --delay 1 'https://www.digicert.com/'"
 press key "Return"
-wait until text contains "Secure connection to DigiCert" timeout 30s
+# run_uitest's "wait until text contains" gives up after 2 s whatever the
+# timeout; a button's title is waited for as long as asked.
+wait until button "Secure connection to DigiCert, Inc." timeout 30s
 
 # Expired certificate: the warning; Go Back is the default answer.
 select menu "File/Open Location…"
 shell "sleep 0.3; xdotool type --delay 1 'https://expired.badssl.com/'"
 press key "Return"
-wait until text contains "This connection is not private" timeout 30s
+wait until button "Visit Anyway" timeout 30s
+assert text contains "This connection is not private"
 assert text contains "it has expired"
 assert button "Visit Anyway"
 assert button "Show Certificate…"
