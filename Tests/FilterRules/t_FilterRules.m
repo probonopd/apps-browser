@@ -216,6 +216,31 @@ int main(void)
          && [FRScriptletCallsForHost([set scriptletTable], @"127.0.0.1") count] == 1,
          "scriptlets for an address are kept as such");
 
+    set = [[[FRRuleSet alloc] init] autorelease];
+    [set addFilterList:@"||ads.com^\n##.ad\n||big.com^$important" trusted:NO identifier:@"one"];
+    [set addFilterList:@"@@||ads.com^$domain=news.com\n||track.com^\n##.promo\n#@#.ad" trusted:NO identifier:@"two"];
+    rules = [set networkRulesForList:@"one"];
+    PASS([rules count] == 3
+         && [trig([rules objectAtIndex:0], @"url-filter") isEqual:FRURLFilterForPattern(@"||ads.com^")]
+         && [act([rules objectAtIndex:1]) isEqual:@"ignore-previous-rules"]
+         && [trig([rules objectAtIndex:2], @"url-filter") isEqual:FRURLFilterForPattern(@"||big.com^")],
+         "a list's own blocks, every list's exceptions, then its own $important blocks");
+    rules = [set networkRulesForList:@"two"];
+    PASS([rules count] == 2 && [trig([rules objectAtIndex:0], @"url-filter")
+                                 isEqual:FRURLFilterForPattern(@"||track.com^")],
+         "the other list's blocks stay with it");
+    PASS([[set cosmeticRulesForList:@"one"] count] == 0
+         && [[set cosmeticRulesForList:@"two"] count] == 1,
+         "hiding goes with its list, and an exception from another list still applies");
+    {
+        FRRuleSet *other = [[[FRRuleSet alloc] init] autorelease];
+        [other addFilterList:@"||ads.com^\n##.ad\n||big.com^$important" trusted:NO identifier:@"one"];
+        [other addFilterList:@"||track.com^\n##.promo" trusted:NO identifier:@"two"];
+        PASS(![[set exceptionsSignature] isEqual:[other exceptionsSignature]]
+             && [[set exceptionsSignature] isEqual:[set exceptionsSignature]],
+             "the exceptions' signature changes with them");
+    }
+
     PASS(only([rulesFor(@"||x.com/#hash") networkRules]) != nil, "a # in a URL pattern is no cosmetic filter");
     PASS(only([rulesFor(@"##a[href$=\".exe\"]") cosmeticRules]) != nil, "a $ in a selector is no option");
 

@@ -514,6 +514,11 @@ NSArray *FRScriptletCallsForHost(NSDictionary *table, NSString *host)
         _cosmeticExceptions = [[NSMutableArray alloc] init];
         _documentExceptions = [[NSMutableArray alloc] init];
         _scriptlets = [[NSMutableDictionary alloc] init];
+        _blockLists = [[NSMutableArray alloc] init];
+        _importantLists = [[NSMutableArray alloc] init];
+        _genericLists = [[NSMutableArray alloc] init];
+        _specificLists = [[NSMutableArray alloc] init];
+        _list = @"";
         _scriptletExceptions = [[NSMutableDictionary alloc] init];
     }
     return self;
@@ -532,6 +537,11 @@ NSArray *FRScriptletCallsForHost(NSDictionary *table, NSString *host)
     [_cosmeticExceptions release];
     [_documentExceptions release];
     [_scriptlets release];
+    [_blockLists release];
+    [_importantLists release];
+    [_genericLists release];
+    [_specificLists release];
+    [_list release];
     [_scriptletExceptions release];
     [super dealloc];
 }
@@ -672,6 +682,7 @@ static BOOL FRScriptletIsTrusted(NSString *name)
     }
     if (!ifDomains && !unlessDomains) {
         [_genericHide addObject:selector];
+        [_genericLists addObject:_list];
     } else {
         NSMutableDictionary *trigger = [NSMutableDictionary dictionaryWithObject:@".*"
                                                                           forKey:@"url-filter"];
@@ -679,6 +690,7 @@ static BOOL FRScriptletIsTrusted(NSString *name)
                     forKey:(ifDomains ? @"if-domain" : @"unless-domain")];
         [_specificHide addObject:[NSDictionary dictionaryWithObjectsAndKeys:
                                   trigger, @"trigger", selector, @"selector", nil]];
+        [_specificLists addObject:_list];
     }
     return YES;
 }
@@ -859,6 +871,9 @@ static NSRange FROptionsSeparator(NSString *line)
         /* WebKit lets a rule after an exception apply again, which is how
          * $important wins over exceptions in uBlock Origin. */
         [(exception ? _exceptions : important ? _importantBlocks : _blocks) addObject:rule];
+        if (!exception) {
+            [(important ? _importantLists : _blockLists) addObject:_list];
+        }
         [_blockTexts setObject:rule forKey:text];
     }
 }
@@ -905,9 +920,47 @@ static NSRange FROptionsSeparator(NSString *line)
 
 - (void)addFilterList:(NSString *)text trusted:(BOOL)trusted
 {
+    [self addFilterList:text trusted:trusted identifier:@""];
+}
+
+- (void)addFilterList:(NSString *)text trusted:(BOOL)trusted identifier:(NSString *)identifier
+{
     _trusted = trusted;
+    ASSIGN(_list, identifier);
     [self addFilterList:text];
     _trusted = NO;
+    ASSIGN(_list, @"");
+}
+
+/* 64-bit FNV-1a: a stable digest of text, unlike -hash. */
+static NSString *FRDigest(NSData *data)
+{
+    const unsigned char *b = [data bytes];
+    unsigned long long h = 14695981039346656037ULL;
+    NSUInteger i;
+
+    for (i = 0; i < [data length]; i++) {
+        h = (h ^ b[i]) * 1099511628211ULL;
+    }
+    return [NSString stringWithFormat:@"%016llx", h];
+}
+
+- (NSString *)exceptionsSignature
+{
+    NSArray *keys = [[_hideExceptions allKeys] sortedArrayUsingSelector:@selector(compare:)];
+    NSMutableArray *hide = [NSMutableArray array];
+    NSEnumerator *e = [keys objectEnumerator];
+    NSString *key;
+    NSData *json;
+
+    while ((key = [e nextObject])) {
+        [hide addObject:[NSArray arrayWithObjects:key, [_hideExceptions objectForKey:key], nil]];
+    }
+    json = [NSJSONSerialization dataWithJSONObject:[NSArray arrayWithObjects:_exceptions,
+        _documentExceptions, _cosmeticExceptions, hide,
+        [[_badFilters allObjects] sortedArrayUsingSelector:@selector(compare:)], nil]
+                                           options:0 error:NULL];
+    return FRDigest(json);
 }
 
 - (void)addFilterList:(NSString *)text
@@ -949,6 +1002,16 @@ static NSRange FROptionsSeparator(NSString *line)
 
 - (NSArray *)networkRules
 {
+    return [self networkRulesForList:nil];
+}
+
+- (NSArray *)cosmeticRules
+{
+    return [self cosmeticRulesForList:nil];
+}
+
+- (NSArray *)networkRulesForList:(NSString *)identifier
+{
     NSMutableArray *rules = [NSMutableArray array];
     NSMutableSet *bad = [NSMutableSet set];
     NSEnumerator *e = [_badFilters objectEnumerator];
@@ -964,9 +1027,15 @@ static NSRange FROptionsSeparator(NSString *line)
             objectEnumerator];
     NSArray *group;
     while ((group = (NSArray *)[e nextObject])) {
-        NSEnumerator *re = [group objectEnumerator];
-        id rule;
-        while ((rule = [re nextObject])) {
+        NSArray *owners = group == _blocks ? _blockLists : group == _importantBlocks ? _importantLists : nil;
+        NSUInteger i;
+
+        for (i = 0; i < [group count]; i++) {
+            id rule = [group objectAtIndex:i];
+
+            if (identifier && owners && ![[owners objectAtIndex:i] isEqual:identifier]) {
+                continue;
+            }
             if (![bad containsObject:[NSValue valueWithNonretainedObject:rule]]) {
                 [rules addObject:rule];
             }
@@ -975,17 +1044,23 @@ static NSRange FROptionsSeparator(NSString *line)
     return rules;
 }
 
-- (NSArray *)cosmeticRules
+- (NSArray *)cosmeticRulesForList:(NSString *)identifier
 {
     NSMutableArray *rules = [NSMutableArray array];
     NSMutableSet *seen = [NSMutableSet set];
     NSDictionary *everywhere = [NSDictionary dictionaryWithObject:@".*" forKey:@"url-filter"];
-    NSEnumerator *e = [_genericHide objectEnumerator];
     NSString *selector;
     NSDictionary *hide;
+    NSUInteger i;
 
-    while ((selector = [e nextObject])) {
-        id except = [_hideExceptions objectForKey:selector];
+    for (i = 0; i < [_genericHide count]; i++) {
+        id except;
+
+        selector = [_genericHide objectAtIndex:i];
+        if (identifier && ![[_genericLists objectAtIndex:i] isEqual:identifier]) {
+            continue;
+        }
+        except = [_hideExceptions objectForKey:selector];
 
         if ([seen containsObject:selector] || [except isEqual:@""]) {
             continue;
@@ -1007,10 +1082,15 @@ static NSRange FROptionsSeparator(NSString *line)
             [rules addObject:FRHideRule(everywhere, selector)];
         }
     }
-    e = [_specificHide objectEnumerator];
-    while ((hide = [e nextObject])) {
-        NSDictionary *trigger = [hide objectForKey:@"trigger"];
+    for (i = 0; i < [_specificHide count]; i++) {
+        NSDictionary *trigger;
         id except;
+
+        hide = [_specificHide objectAtIndex:i];
+        if (identifier && ![[_specificLists objectAtIndex:i] isEqual:identifier]) {
+            continue;
+        }
+        trigger = [hide objectForKey:@"trigger"];
 
         selector = [hide objectForKey:@"selector"];
         except = [_hideExceptions objectForKey:selector];

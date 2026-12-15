@@ -35,6 +35,9 @@
     NSMutableDictionary *_scriptlets;          /* site -> [call], a call being [name, arg...] */
     NSMutableDictionary *_scriptletExceptions; /* site -> [call], or "*" for all */
     BOOL _trusted;                             /* the list being added may use trusted- scriptlets */
+    NSString *_list;                           /* the identifier of the list being added */
+    NSMutableArray *_blockLists, *_importantLists, *_genericLists, *_specificLists;
+                                               /* the list of each rule, index by index */
     NSUInteger _skipped;
 }
 /* Adds the filters of one list. Exceptions and $badfilter act across all
@@ -43,6 +46,16 @@
 /* A trusted list (uBlock Origin's own) may also use the scriptlets that can
  * do anything in a page (trusted-*, replace-node-text). */
 - (void)addFilterList:(NSString *)text trusted:(BOOL)trusted;
+/* As above, and the list's rules can be had on their own (below). */
+- (void)addFilterList:(NSString *)text trusted:(BOOL)trusted identifier:(NSString *)identifier;
+/* One list's rules, to compile on their own: its blocks and hiding, with
+ * the exceptions of all lists (so that they still undo what other lists
+ * block, as in uBlock Origin). nil gives all lists' rules. */
+- (NSArray *)networkRulesForList:(NSString *)identifier;
+- (NSArray *)cosmeticRulesForList:(NSString *)identifier;
+/* Changes whenever any exception changes: every list's compiled rules
+ * carry them, so all are made again then. */
+- (NSString *)exceptionsSignature;
 - (NSArray *)networkRules;
 - (NSArray *)cosmeticRules;
 /* Scriptlets (##+js(...)) by site, for FRScriptletCallsForHost: JSON-ready. */
