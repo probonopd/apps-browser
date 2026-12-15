@@ -169,7 +169,9 @@ static void removeData(NSArray *sites, BOOL keepKept, void (^handler)(void))
         return;
     }
     sites = [[sites copy] autorelease];
-    [store fetchDataRecordsOfTypes:WebDataTypeStorage | WebDataTypeCache
+    /* With what tracking prevention keeps, so that storage access the site
+       was allowed is taken back too. */
+    [store fetchDataRecordsOfTypes:WebDataTypeStorage | WebDataTypeCache | WebDataTypeTracking
                  completionHandler:^(NSArray *records) {
         NSMutableArray *mine = [NSMutableArray array];
 
@@ -178,7 +180,8 @@ static void removeData(NSArray *sites, BOOL keepKept, void (^handler)(void))
                 [mine addObject:r];
             }
         }
-        [store removeDataOfTypes:WebDataTypeStorage | WebDataTypeCache forDataRecords:mine
+        [store removeDataOfTypes:WebDataTypeStorage | WebDataTypeCache | WebDataTypeTracking
+                  forDataRecords:mine
                completionHandler:^{
             /* Cookie by cookie, so the kept ones stay. */
             [store getAllCookies:^(NSArray *cookies) {

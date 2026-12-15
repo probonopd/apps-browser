@@ -178,7 +178,10 @@ static NSString *sizeText(unsigned long long bytes)
 - (void)reload
 {
     [self retain];
-    [[WebDataStore defaultDataStore] fetchDataRecordsOfTypes:WebDataTypeAll
+    /* Not what tracking prevention knows: it has a record of every site
+       visited, and this list is of what sites keep. */
+    [[WebDataStore defaultDataStore] fetchDataRecordsOfTypes:WebDataTypeCookies | WebDataTypeStorage
+                                                             | WebDataTypeCache
                                            completionHandler:^(NSArray *records) {
         NSMutableDictionary *sizes = [NSMutableDictionary dictionary];
         NSMutableArray *rows = [NSMutableArray array];
