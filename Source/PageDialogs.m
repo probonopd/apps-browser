@@ -297,13 +297,21 @@ static NSInteger runAlertSheet(NSAlert *alert, NSWindow *window)
     runOpenPanelForFileButtonWithResultListener:(id<WebOpenPanelResultListener>)resultListener
                              allowMultipleFiles:(BOOL)allowMultipleFiles
 {
+    /* Documents the first time, then where the last file came from: with
+       no folder given the panel showed Browser's own Resources folder. */
+    static NSString *lastFolder;
     NSOpenPanel *panel = [NSOpenPanel openPanel];
+    NSString *folder = lastFolder ? lastFolder
+        : [NSSearchPathForDirectoriesInDomains(NSDocumentDirectory, NSUserDomainMask, YES)
+              objectAtIndex:0];
 
     (void)sender;
     [panel setCanChooseFiles:YES];
     [panel setCanChooseDirectories:NO];
     [panel setAllowsMultipleSelection:allowMultipleFiles];
-    if ([panel runModal] == NSOKButton) {
+    if ([panel runModalForDirectory:folder file:nil types:nil] == NSOKButton) {
+        [lastFolder release];
+        lastFolder = [[panel directory] copy];
         [resultListener chooseFilenames:[panel filenames]];
     } else {
         [resultListener cancel];
