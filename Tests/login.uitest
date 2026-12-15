@@ -1,0 +1,35 @@
+#!/usr/bin/env run_uitest
+# Browser: a site that asks for a user name and password (HTTP
+# authentication) gets them from a sheet. The site is a local test server
+# that takes user "ada", password "secret" (base64 YWRhOnNlY3JldA==).
+#
+# Run with: run_uitest Tests/login.uitest (Browser installed in SYSTEM)
+
+shell "${testdir}/Fixtures/serve.sh ${testdir}/Fixtures/login.html 8777 YWRhOnNlY3JldA== >/dev/null 2>&1 &"
+shell "/System/Applications/Browser.app/Browser -RestoreSession NO >/dev/null 2>&1 &"
+wait 5s
+target application "Browser"
+wait until window "New Tab" timeout 30s
+
+select menu "File/Open Location…"
+shell "sleep 0.3; xdotool type --delay 1 'http://127.0.0.1:8777/'"
+press key "Return"
+wait until text contains "Log In to 127.0.0.1" timeout 30s
+
+# Typed with xdotool into whatever has the focus, which is the sheet:
+# run_uitest's own type first gives the focus back to the main window. A
+# sheet takes the keyboard only once it has slid down.
+wait 1s
+shell "xdotool type --delay 40 ada; xdotool key Tab; xdotool type --delay 40 secret; xdotool key Return"
+wait until window "Logged in" timeout 20s
+# The sheet's texts stay in the tree while it closes.
+wait until not exists text "Log In to 127.0.0.1" timeout 10s
+wait 2s
+# run_uitest's "assert not exists text" reports a match here that DriveUI
+# does not have; asked of DriveUI directly, a match fails the test.
+shell "! /System/Library/Tools/drive_ui --pid $(pgrep -n -x Browser) select --text 'was not accepted' >/dev/null 2>&1"
+shell "! /System/Library/Tools/drive_ui --pid $(pgrep -n -x Browser) select --text 'Log In to 127.0.0.1' >/dev/null 2>&1"
+
+select menu "Browser/Quit Browser"
+wait until not exists application "Browser" timeout 15s
+shell "pkill -f Fixtures/serve"

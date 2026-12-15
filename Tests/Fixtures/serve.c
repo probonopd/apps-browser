@@ -9,7 +9,10 @@
  * the site icon); this keeps listening while it answers, so none of them
  * is refused, as with nc restarted after each connection.
  *
- * usage: serve <file> <port> */
+ * With a third argument, every request must carry HTTP Basic credentials
+ * of that base64 value ("user:password" encoded); others are answered 401.
+ *
+ * usage: serve <file> <port> [<basic credentials>] */
 #include <netinet/in.h>
 #include <arpa/inet.h>
 #include <sys/socket.h>
@@ -19,10 +22,15 @@
 #include <string.h>
 #include <unistd.h>
 
+static const char *credentials;   /* base64, or NULL for none */
+
 static void answer(int c, const char *path)
 {
     static const char head[] =
         "HTTP/1.0 200 OK\r\nContent-Type: text/html\r\nConnection: close\r\n\r\n";
+    static const char refused[] =
+        "HTTP/1.0 401 Unauthorized\r\nWWW-Authenticate: Basic realm=\"Fixture\"\r\n"
+        "Content-Type: text/html\r\nConnection: close\r\n\r\n<title>Refused</title>";
     char buf[4096];
     size_t n, seen = 0;
     FILE *f;
@@ -37,6 +45,17 @@ static void answer(int c, const char *path)
         buf[seen] = 0;
         if (strstr(buf, "\r\n\r\n") || strstr(buf, "\n\n")) {
             break;
+        }
+    }
+    if (credentials) {
+        char expected[512];
+
+        snprintf(expected, sizeof(expected), "Authorization: Basic %s", credentials);
+        if (!strstr(buf, expected)) {
+            if (write(c, refused, sizeof(refused) - 1) < 0) {
+                return;
+            }
+            return;
         }
     }
     if (write(c, head, sizeof(head) - 1) < 0) {
@@ -59,10 +78,11 @@ int main(int argc, char **argv)
     struct sockaddr_in a;
     int s, one = 1;
 
-    if (argc != 3) {
-        fprintf(stderr, "usage: %s <file> <port>\n", argv[0]);
+    if (argc != 3 && argc != 4) {
+        fprintf(stderr, "usage: %s <file> <port> [<basic credentials>]\n", argv[0]);
         return 2;
     }
+    credentials = argc == 4 ? argv[3] : NULL;
     signal(SIGPIPE, SIG_IGN);
     s = socket(AF_INET, SOCK_STREAM, 0);
     if (s < 0) {
