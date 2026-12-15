@@ -10,6 +10,7 @@
 static NSString *const kTrackingKey = @"PreventCrossSiteTracking";
 static NSString *const kAutoplayKey = @"KeepAutoplayQuiet";
 static NSString *const kTrackingCodesKey = @"RemoveTrackingCodes";
+static NSString *const kThirdPartyCookiesKey = @"BlockThirdPartyCookies";
 
 static void registerDefaults(void)
 {
@@ -20,7 +21,8 @@ static void registerDefaults(void)
             [NSDictionary dictionaryWithObjectsAndKeys:
                 [NSNumber numberWithBool:YES], kTrackingKey,
                 [NSNumber numberWithBool:YES], kAutoplayKey,
-                [NSNumber numberWithBool:YES], kTrackingCodesKey, nil]];
+                [NSNumber numberWithBool:YES], kTrackingCodesKey,
+                [NSNumber numberWithBool:YES], kThirdPartyCookiesKey, nil]];
         done = YES;
     }
 }
@@ -34,6 +36,18 @@ BOOL PRPreventsCrossSiteTracking(void)
 void PRSetPreventsCrossSiteTracking(BOOL flag)
 {
     [[NSUserDefaults standardUserDefaults] setBool:flag forKey:kTrackingKey];
+    PRApplyPrivacySettings();
+}
+
+BOOL PRBlocksThirdPartyCookies(void)
+{
+    registerDefaults();
+    return [[NSUserDefaults standardUserDefaults] boolForKey:kThirdPartyCookiesKey];
+}
+
+void PRSetBlocksThirdPartyCookies(BOOL flag)
+{
+    [[NSUserDefaults standardUserDefaults] setBool:flag forKey:kThirdPartyCookiesKey];
     PRApplyPrivacySettings();
 }
 
@@ -66,6 +80,7 @@ void PRApplyPrivacySettings(void)
     WebPreferences *prefs = [WebPreferences standardPreferences];
 
     [WebView setPreventsCrossSiteTracking:PRPreventsCrossSiteTracking()];
+    [WebView setBlocksThirdPartyCookies:PRBlocksThirdPartyCookies()];
     /* Muted videos may still play by themselves: sites use them in place
        of animated pictures. */
     [prefs setAutoplayPolicy:PRKeepsAutoplayQuiet() ? WebAutoplayAllowedWithoutSound

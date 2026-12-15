@@ -17,6 +17,7 @@ assert popup "DuckDuckGo" in window "Preferences"
 
 # On without the user doing anything.
 assert checkbox "Prevent cross-site tracking" checked
+assert checkbox "Block cookies from other sites" checked
 assert checkbox "Remove tracking codes from addresses" checked
 assert checkbox "Keep videos quiet until I play them" checked
 
