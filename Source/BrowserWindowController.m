@@ -467,15 +467,18 @@ static NSMutableArray *sWindows = nil;
     [_reloadButton setImage:BGGlyphImage([w isLoading] ? BGStop : BGReload, METRICS_BEVEL_ICON_SIDE)];
     [_reloadButton setToolTip:[w isLoading] ? @"Stop loading this page" : @"Reload this page"];
 
-    if ([w isLoading]) {
+    NSString *u = [w mainFrameURL];
+    /* An empty page is there before the bar could show anything, so a
+     * bar would only flash and glide out. */
+    if ([u isEqualToString:@"about:blank"]) {
+        [_progress reset];
+    } else if ([w isLoading]) {
         [_progress setFraction:[w estimatedProgress]];
-        [self _updateStatus];
     } else {
         [_progress finish];
-        [self _updateStatus];
     }
+    [self _updateStatus];
 
-    NSString *u = [w mainFrameURL];
     if ([u length] && ![_urlField currentEditor])
         [_urlField setStringValue:u];
 

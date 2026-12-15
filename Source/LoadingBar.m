@@ -133,6 +133,14 @@ static const double kStiffness = 40.0;
     [self startTimer];
 }
 
+- (void)reset
+{
+    [self stopTimer];
+    _finishing = NO;
+    _shown = _target = _velocity = 0.0;
+    [self setHidden:YES];
+}
+
 /* The timer holds the bar; let go of it with the window. */
 - (void)viewWillMoveToWindow:(NSWindow *)w
 {

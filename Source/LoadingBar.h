@@ -22,4 +22,5 @@
 - (void)setFraction:(double)fraction;
 /* Fills the strip, then hides it. */
 - (void)finish;
+- (void)reset;
 @end
