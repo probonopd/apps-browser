@@ -58,12 +58,12 @@ get nextbsd-webkit-support "nextbsd-webkit-support-$arch.tar.gz"
 # Browser was written against: it is a thin layer over libWPEWebKit, and
 # Browser needs more of it than the release has. WebKit itself is not built.
 wrapper_repo=probonopd/WebKit
-wrapper_commit=6b66198f46889048027384840f3cdfaf31cd2c47
+wrapper_commit=e2efe06b2b20a2369a86d207d2ffeb14782df609
 wrapper_dir=Source/WebKit/UIProcess/API/wpe/gnustep
 wrapper_files="GSWebBackForwardList.h GSWebBackForwardList.m GSWebBackForwardListInternal.h
 GSWebCertificate.h GSWebCertificate.m GSWebCertificateInternal.h
 GSWebDataSource.h GSWebDataSource.m GSWebDataSourceInternal.h
-GSWebDataStore.h GSWebDataStore.m
+GSWebDataStore.h GSWebDataStore.m GSWebDMABuf.h GSWebDMABuf.m
 GSWebDownload.h GSWebDownload.m GSWebDownloadInternal.h
 GSWebFrame.h GSWebFrame.m GSWebFrameInternal.h
 GSWebNotification.h GSWebNotification.m
@@ -99,19 +99,22 @@ fw=$out/Frameworks/WebKit.framework/Versions/0
 wpe_headers=$wk/Headers/wpe-webkit-2.0
 command -v gnustep-config >/dev/null || die "gnustep-config not found; source GNUstep.sh"
 command -v pkg-config >/dev/null || die "pkg-config not found"
-pkg-config --exists glib-2.0 gio-2.0 xkbcommon || die "GLib and xkbcommon headers are needed to build the GNUstep API"
+# cairo paints frames as the GNUstep backend does; dma-buf frames go into
+# the X server through DRI3.
+wrapper_pkgs="glib-2.0 gobject-2.0 gio-2.0 xkbcommon cairo cairo-xlib-xrender x11-xcb xcb-dri3 xrender"
+pkg-config --exists $wrapper_pkgs || die "the headers of $wrapper_pkgs are needed to build the GNUstep API"
 mkdir -p "$stage/wrapper"
 for m in "$wrapper_src"/*.m; do
 	o=$stage/wrapper/$(basename "$m" .m).o
 	"$CC" -c -fPIC -x objective-c $(gnustep-config --objc-flags) \
 	    -I"$wpe_headers" -I"$wpe_headers/wpe-platform" -I"$here/shim" -I"$wrapper_src" \
-	    $(pkg-config --cflags glib-2.0 gio-2.0 xkbcommon) "$m" -o "$o"
+	    $(pkg-config --cflags $wrapper_pkgs) "$m" -o "$o"
 done
 cp -pRP "$wk/Frameworks/WebKit.framework" "$out/Frameworks/"
 rm -f "$fw/libWebKit.so" "$fw"/Headers/*
 "$CC" -shared -o "$fw/libWebKit.so" "$stage"/wrapper/*.o \
     -L"$wk/Libraries" -lWPEWebKit-2.0 "$sup/lib/libsoup-3.0.so.0" $(gnustep-config --gui-libs) \
-    $(pkg-config --libs glib-2.0 gobject-2.0 gio-2.0)
+    $(pkg-config --libs $wrapper_pkgs)
 # WebKit loads this into every web process; WebView finds it next to itself.
 mkdir -p "$fw/WebProcessExtensions"
 "$CC" -shared -fPIC -o "$fw/WebProcessExtensions/libGSWebProcessExtension.so" \
