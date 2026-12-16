@@ -15,9 +15,12 @@ shell "sleep 0.3; xdotool type --delay 1 'http://127.0.0.1:8775/'"
 press key "Return"
 wait until window "Wheel" timeout 20s
 hover textfield "http://127.0.0.1:8775/"
-# Button 4 moves the page down here, as in the desktop's other scroll
-# views; the page is at its top, so the other way would not move it.
-shell "xdotool mousemove_relative 0 250 sleep 0.3 click 4"
+# The page is at its top, so only a click that scrolls down moves it.
+# Which X button that is, is what the desktop's scroll views do with it:
+# button 5, or 4 when GNUstep's scroll multiplier turns the wheel round.
+# (xdotool's clicks come through XTEST, which libinput's natural scrolling
+# does not turn round.)
+shell "B=5; defaults read NSGlobalDomain GSMouseScrollMultiplier 2>/dev/null | grep -q -- - && B=4; xdotool mousemove_relative 0 250 sleep 0.3 click $B"
 wait until window "smooth scroll" timeout 10s
 
 select menu "Browser/Quit Browser"
