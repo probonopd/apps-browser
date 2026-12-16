@@ -24,6 +24,8 @@ shell "${testdir}/Fixtures/window-geometry.sh 'Not in full screen' @/tmp/browser
 # Again, left through the menu this time.
 shell "xdotool search --onlyvisible --name '^Not in full screen$' | tail -1 | xargs -I{} xdotool mousemove --window {} 550 500 click 1"
 wait until window "In full screen" timeout 10s
+# The global menu bar takes the new title on its next update.
+wait 1s
 assert menu item "View/Exit Full Screen"
 select menu "View/Exit Full Screen"
 wait until window "Not in full screen" timeout 10s
