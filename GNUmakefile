@@ -72,6 +72,20 @@ Browser_C_FILES = \
 # engine SDK it uses (webkit-on-gnustep/webkit-engine), installed in any GNUstep
 # domain; see README.md. WebKit's API takes blocks, so GNUstep must use clang.
 ADDITIONAL_OBJCFLAGS += -fblocks -Wall
+# Where none is installed, WebKit.framework and the engine are made once
+# (WebKitBundle/fetch-webkit.sh) and go into Browser.app/Resources/WebKit;
+# nothing is installed into the system.
+SYSTEM_WEBKIT := $(firstword $(foreach d,USER LOCAL NETWORK SYSTEM,$(wildcard $(shell gnustep-config --variable=GNUSTEP_$(d)_HEADERS)/WebKit/WebKit.h)))
+ifeq ($(SYSTEM_WEBKIT),)
+WEBKIT_STAGE = WebKitBundle/stage
+WEBKIT_LIBS = $(WEBKIT_STAGE)/System/Library/Libraries
+ADDITIONAL_INCLUDE_DIRS += -I$(WEBKIT_STAGE)/System/Library/Headers
+ADDITIONAL_LIB_DIRS += -L$(WEBKIT_LIBS) -Wl,-rpath-link,$(WEBKIT_LIBS)
+# DT_RPATH rather than DT_RUNPATH: only DT_RPATH of the program is also
+# searched for the libraries that libWebKit and libWPEWebKit need.
+ADDITIONAL_LDFLAGS += -Wl,--disable-new-dtags \
+	-Wl,-rpath,'$$ORIGIN/Resources/WebKit/Libraries'
+endif
 
 ADDITIONAL_GUI_LIBS += -lWebKit
 # History.db (BookmarksHistory.h): the base system's SQLite.
@@ -124,3 +138,31 @@ after-all:: $(SERIAL_PORT_OPENER)
 
 $(SERIAL_PORT_OPENER): Source/SerialPortOpener.c Source/WebSerialAccess.c Source/WebSerialAccess.h
 	$(CC) -Wall -O2 -o $@ Source/SerialPortOpener.c Source/WebSerialAccess.c
+
+ifeq ($(SYSTEM_WEBKIT),)
+before-all:: $(WEBKIT_STAGE)/.done
+
+$(WEBKIT_STAGE)/.done: WebKitBundle/fetch-webkit.sh
+	sh WebKitBundle/fetch-webkit.sh $(WEBKIT_STAGE)
+
+# The framework finds the engine through paths relative to itself, so
+# Frameworks and Libraries keep their places next to each other.
+after-all::
+	rm -rf $(GNUSTEP_BUILD_DIR)/$(APP_NAME).app/Resources/WebKit
+	mkdir -p $(GNUSTEP_BUILD_DIR)/$(APP_NAME).app/Resources/WebKit
+	cp -pRP $(WEBKIT_STAGE)/System/Library/Libraries $(WEBKIT_STAGE)/System/Library/Frameworks \
+		$(GNUSTEP_BUILD_DIR)/$(APP_NAME).app/Resources/WebKit/
+	rm -rf $(GNUSTEP_BUILD_DIR)/$(APP_NAME).app/Resources/WebKit/Libraries/pkgconfig
+
+# gnustep-make installs the app with tar -h, which would turn every link in
+# Resources/WebKit into a copy.
+after-install::
+	rm -rf $(GNUSTEP_APPS)/$(APP_NAME).app/Resources/WebKit
+	cp -RP $(GNUSTEP_BUILD_DIR)/$(APP_NAME).app/Resources/WebKit $(GNUSTEP_APPS)/$(APP_NAME).app/Resources/WebKit
+
+after-clean::
+	rm -rf $(WEBKIT_STAGE)
+
+after-distclean::
+	rm -rf WebKitBundle/download
+endif
