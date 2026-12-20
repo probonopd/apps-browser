@@ -1,0 +1,173 @@
+# Copyright (c) 2026 Simon Peter
+# SPDX-License-Identifier: BSD-2-Clause
+#
+# Build Browser as a user would: the engine SDK (webkit-engine) and
+# WebKit.framework (webkit-framework) installed into the LOCAL domain of a
+# system with a clang-built GNUstep, then Browser against them. Then its
+# unit tests, and Browser loading a page and saving it as a picture on a
+# virtual display.
+#
+# The framework is the one at FRAMEWORK_REPO and FRAMEWORK_REF, so that
+# Browser's own changes build against the framework's matching changes
+# before they are merged.
+name: Build Browser
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+concurrency:
+  group: browser-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  FRAMEWORK_REPO: probonopd/webkit-framework
+  FRAMEWORK_REF: port-dev
+
+jobs:
+  freebsd:
+    name: FreeBSD ${{ matrix.release }} (amd64)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 90
+    strategy:
+      fail-fast: false
+      matrix:
+        release: ['15.1', '15.2']
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build in FreeBSD ${{ matrix.release }}
+        uses: vmactions/freebsd-vm@v1
+        env:
+          SDK_PLATFORM: freebsd15-amd64
+        with:
+          release: ${{ matrix.release }}
+          usesh: true
+          copyback: false
+          envs: 'FRAMEWORK_REPO FRAMEWORK_REF SDK_PLATFORM'
+          prepare: |
+            env ASSUME_ALWAYS_YES=yes pkg install -q gnustep-make gnustep-base gnustep-gui gnustep-back gmake git pkgconf mesa-libs mesa-dri libdrm libepoxy fontconfig freetype2 expat png libxkbcommon gettext-runtime cairo libX11 libxcb libXrender xorg-vfbserver dejavu sqlite3 alsa-lib bash
+          run: sh ci/freebsd-build.sh
+
+  # FreeBSD on arm64, the architecture of NextBSD's Raspberry Pi images: in an
+  # amd64 VM, with an aarch64 root file system run by qemu-user and the VM's
+  # own clang compiling for it. The method is the framework's
+  # (ci/freebsd-arm64-xtools.sh there), so the framework is fetched first.
+  freebsd-arm64:
+    name: FreeBSD 15.2 (arm64, native compiler in a chroot)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 180
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build in an arm64 chroot of FreeBSD 15.2
+        uses: vmactions/freebsd-vm@v1
+        env:
+          SDK_PLATFORM: freebsd15-arm64
+        with:
+          release: '15.2'
+          usesh: true
+          copyback: false
+          envs: 'FRAMEWORK_REPO FRAMEWORK_REF SDK_PLATFORM'
+          prepare: |
+            env ASSUME_ALWAYS_YES=yes pkg install -q git
+          run: |
+            set -e
+            export FREEBSD_RELEASE=15.2
+            git clone -q --depth 1 -b "$FRAMEWORK_REF" "https://github.com/$FRAMEWORK_REPO.git" /tmp/helper
+            sh /tmp/helper/ci/freebsd-arm64-xtools.sh setup gnustep-make gnustep-base gnustep-gui gnustep-back gmake git pkgconf mesa-libs mesa-dri libdrm libepoxy fontconfig freetype2 expat png libxkbcommon gettext-runtime cairo libX11 libxcb libXrender xorg-vfbserver dejavu sqlite3 alsa-lib bash
+            sh /tmp/helper/ci/freebsd-arm64-xtools.sh put "$PWD" /work/apps-browser
+            printf 'cd /work/apps-browser && NO_RENDER=1 FRAMEWORK_REPO=%s FRAMEWORK_REF=%s SDK_PLATFORM=%s sh ci/freebsd-build.sh\n' "$FRAMEWORK_REPO" "$FRAMEWORK_REF" "$SDK_PLATFORM" > /tmp/step.sh
+            sh /tmp/helper/ci/freebsd-arm64-xtools.sh run /tmp/step.sh
+
+  debian:
+    name: Debian 13 (${{ matrix.arch }})
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 180
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { arch: amd64, runner: ubuntu-24.04 }
+          - { arch: arm64, runner: ubuntu-24.04-arm }
+    container:
+      image: debian:13
+      options: --privileged --init
+    steps:
+      - name: Packages
+        run: |
+          apt-get update
+          apt-get -y install --no-install-recommends git ca-certificates curl zstd tar xz-utils \
+            sudo make clang pkg-config xvfb xauth nodejs libcairo2-dev libx11-dev libx11-xcb-dev \
+            libxcb1-dev libxcb-dri3-dev libxrender-dev libxkbcommon-dev libsqlite3-dev libasound2-dev
+
+      - uses: actions/checkout@v4
+
+      - name: Packages the engine SDK leaves to the OS
+        run: |
+          git clone -q --depth 1 https://github.com/webkit-on-gnustep/webkit-engine.git /tmp/webkit-engine
+          sh /tmp/webkit-engine/scripts/install-test-deps.sh
+
+      - name: Week
+        id: week
+        run: echo "week=$(date +%G-%V)" >> "$GITHUB_OUTPUT"
+
+      - name: Gershwin's GNUstep, from the cache
+        id: gnustep
+        uses: actions/cache@v4
+        with:
+          path: |
+            /System
+            /Local
+          key: gershwin-corelibs-debian13-${{ matrix.arch }}-${{ steps.week.outputs.week }}
+
+      # The packages GNUstep needs at run time are the container's, not the
+      # cache's: install them every time.
+      - name: Gershwin's host packages
+        run: |
+          git clone -q --depth 1 https://github.com/gershwin-desktop/gershwin-developer.git /Developer
+          cd /Developer
+          ./Library/Scripts/bootstrap.sh
+
+      - name: Gershwin's GNUstep, built
+        if: steps.gnustep.outputs.cache-hit != 'true'
+        run: |
+          cd /Developer
+          ./Library/Scripts/checkout.sh
+          make corelibs
+
+      - name: Engine SDK
+        run: |
+          set -e +u
+          . /System/Library/Makefiles/GNUstep.sh
+          cd /tmp/webkit-engine
+          gmake
+          gmake install GNUSTEP_INSTALLATION_DOMAIN=LOCAL
+
+      - name: Framework
+        run: |
+          set -e +u
+          . /System/Library/Makefiles/GNUstep.sh
+          git clone -q --depth 1 -b "$FRAMEWORK_REF" "https://github.com/$FRAMEWORK_REPO.git" /tmp/webkit-framework
+          cd /tmp/webkit-framework
+          gmake
+          gmake install GNUSTEP_INSTALLATION_DOMAIN=LOCAL
+
+      - name: Browser
+        run: |
+          set -e +u
+          . /System/Library/Makefiles/GNUstep.sh
+          gmake
+
+      - name: Unit tests
+        run: |
+          set -e +u
+          . /System/Library/Makefiles/GNUstep.sh
+          node Tests/Scriptlets/run.js
+          cd Tests && gnustep-tests FilterRules SponsorSegments TrackingCodes WebMIDI WebSerial
+
+      - name: A page, rendered
+        run: |
+          set -e +u
+          . /System/Library/Makefiles/GNUstep.sh
+          timeout 240 xvfb-run -a -s "-screen 0 1280x1024x24" sh Tests/snapshot-check.sh ./Browser.app/Browser
