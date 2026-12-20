@@ -1,0 +1,19 @@
+<!DOCTYPE html>
+<html><head><meta charset="utf-8"><title>Camera not asked</title></head>
+<body style="margin:0">
+<!-- WebKit asks only when the user did something on the page: the whole
+     page is the button. -->
+<button id="ask" style="width:100vw;height:100vh;font-size:24px">Use the camera</button>
+<script>
+document.getElementById("ask").onclick = function () {
+    navigator.mediaDevices.getUserMedia({ video: true }).then(function (stream) {
+        var track = stream.getVideoTracks()[0];
+        document.title = "Camera in use";
+        track.onended = function () { document.title = "Camera stopped"; };
+        track.onmute = function () { document.title = "Camera stopped"; };
+    }, function (error) {
+        document.title = "Camera refused: " + error.name;
+    });
+};
+</script>
+</body></html>

@@ -15,6 +15,8 @@
 @interface BrowserWebView : WebView
 {
     BOOL _swallowMouseUp;
+    BOOL _hoverAsking, _hoverAgain;   /* one question at a time */
+    double _hoverX, _hoverY;          /* the pointer, as fractions of the view */
 }
 @end
 

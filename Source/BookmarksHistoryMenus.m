@@ -9,6 +9,7 @@
 #import <AppKit/AppKit.h>
 #import <WebKit/WebKit.h>
 #import "BookmarksHistory.h"
+#import "SiteIcons.h"
 #import "Bookmarks.h"
 #import "History.h"
 #import "BrowserWindowController.h"
@@ -95,21 +96,22 @@ void BHOpenURL(NSString *url)
 
 /* ---- Hooks from BrowserTab ---- */
 
+/* Private pages are not part of history, not even of the recently closed. */
 void BHRecordVisit(WebView *view)
 {
-    if (!WAIsWebApp())
+    if (!WAIsWebApp() && ![view usesPrivateBrowsing])
         [[BHHistory sharedHistory] recordVisitToURL:[view mainFrameURL]];
 }
 
 void BHRecordTitle(WebView *view, NSString *title)
 {
-    if (!WAIsWebApp())
+    if (!WAIsWebApp() && ![view usesPrivateBrowsing])
         [[BHHistory sharedHistory] setTitle:title forURL:[view mainFrameURL]];
 }
 
 void BHTabWillClose(WebView *view, NSString *title)
 {
-    if (!WAIsWebApp())
+    if (!WAIsWebApp() && ![view usesPrivateBrowsing])
         [[BHHistory sharedHistory] noteClosedURL:[view mainFrameURL] title:title];
 }
 
@@ -146,6 +148,7 @@ NSMenu *BHMenuForFolder(NSDictionary *folder, NSString *title)
             i = addItem(m, menuTitle([c objectForKey:BHTitle], [c objectForKey:BHURL]),
                         @selector(openURLOfItem:), nil);
             [i setRepresentedObject:[c objectForKey:BHURL]];
+            [i setImage:SIIconForURL([c objectForKey:BHURL])];
         }
     }
     if ([m numberOfItems] == 0)
@@ -181,6 +184,7 @@ static void emptyMenu(NSMenu *m)
         i = addItem(rc, menuTitle([d objectForKey:BHEntryTitle], [d objectForKey:BHEntryURL]),
                     @selector(reopenClosedItem:), nil);
         [i setTag:(NSInteger)k];
+        [i setImage:SIIconForURL([d objectForKey:BHEntryURL])];
     }
     if ([closed count] == 0)
         [[rc addItemWithTitle:@"(None)" action:NULL keyEquivalent:@""] setEnabled:NO];
@@ -194,6 +198,7 @@ static void emptyMenu(NSMenu *m)
             i = addItem(history, menuTitle([e objectForKey:BHEntryTitle], [e objectForKey:BHEntryURL]),
                         @selector(openURLOfItem:), nil);
             [i setRepresentedObject:[e objectForKey:BHEntryURL]];
+            [i setImage:SIIconForURL([e objectForKey:BHEntryURL])];
         }
     }
     [history addItem:[NSMenuItem separatorItem]];
@@ -211,6 +216,7 @@ static void emptyMenu(NSMenu *m)
     i = addItem(bookmarks, @"Show All Bookmarks", @selector(showAllBookmarks:), @"b");
     [i setKeyEquivalentModifierMask:NSCommandKeyMask | NSAlternateKeyMask];
     addItem(bookmarks, @"Import Bookmarks…", @selector(importBookmarks:), nil);
+    addItem(bookmarks, @"Export Bookmarks…", @selector(exportBookmarks:), nil);
     menu = BHMenuForFolder([b menu], @"Bookmarks Menu");
     if ([[[b menu] objectForKey:BHChildren] count]) {
         [bookmarks addItem:[NSMenuItem separatorItem]];
@@ -237,6 +243,7 @@ static void emptyMenu(NSMenu *m)
 - (void)showAllBookmarks:(id)sender  { (void)sender; BHShowLibrary(NO); }
 - (void)addBookmark:(id)sender       { (void)sender; BHAddBookmarkForFrontWindow(); }
 - (void)importBookmarks:(id)sender   { (void)sender; BHRunImportPanel(); }
+- (void)exportBookmarks:(id)sender   { (void)sender; BHRunExportPanel(); }
 
 - (void)clearHistory:(id)sender
 {
@@ -315,30 +322,24 @@ void BHInstallMenus(NSMenu *main)
 {
     NSNotificationCenter *nc = [NSNotificationCenter defaultCenter];
     NSInteger at, i;
-    NSMenu *view;
+    NSMenu *view, *file;
     NSMenuItem *item;
 
     if (sMenus)
         return;
     sMenus = [BHMenuController new];
 
-    /* Back and Forward move to the History menu. */
-    while ((i = indexOfAction(main, @selector(goBack:))) >= 0)
-        [main removeItemAtIndex:i];
-    while ((i = indexOfAction(main, @selector(goForward:))) >= 0)
-        [main removeItemAtIndex:i];
-
-    /* Reopen Closed Tab, after Close Tab. */
-    i = indexOfAction(main, @selector(closeTab:));
+    /* Reopen Closed Tab, after Close Tab in the File menu. */
+    file = [[main itemWithTitle:@"File"] submenu];
+    i = indexOfAction(file, @selector(closeTab:));
     item = [[[NSMenuItem alloc] initWithTitle:@"Reopen Closed Tab"
                                        action:@selector(reopenClosedTab:)
                                 keyEquivalent:@"T"] autorelease];
     [item setTarget:sMenus];
-    [main insertItem:item atIndex:i >= 0 ? i + 1 : 0];
+    [file insertItem:item atIndex:i >= 0 ? i + 1 : 0];
 
-    /* View, History and Bookmarks go before Add to Dock (or Quit). */
-    at = indexOfAction(main, @selector(addToDock:));
-    if (at < 0) at = indexOfAction(main, @selector(terminate:));
+    /* View, History and Bookmarks go before Window. */
+    at = [main indexOfItemWithTitle:@"Window"];
     if (at < 0) at = [main numberOfItems];
 
     view = submenuTitled(main, @"View", at);

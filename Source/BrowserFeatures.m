@@ -13,7 +13,7 @@
 
 @implementation BrowserWindowController (Features)
 - (NSTabView *)tabView        { return _tabView; }
-- (NSTextField *)statusField  { return _status; }
+- (BrowserStatusBar *)statusBar { return _status; }
 @end
 
 /* ---- menus ---- */
@@ -62,11 +62,8 @@ void BFAddMenuItems(NSMenu *menu)
     add(view, @"Zoom Out", @selector(browserZoomOut:), @"-");
     add(view, @"Actual Size", @selector(browserActualSize:), @"0");
 
-    /* Window, before Add to Dock (or Hide, or Quit) */
-    at = [menu indexOfItemWithTitle:@"Add to Dock…"];
-    if (at < 0) at = [menu indexOfItemWithTitle:@"Hide"];
-    if (at < 0) at = [menu indexOfItemWithTitle:@"Quit"];
-    NSMenu *window = submenu(menu, @"Window", at);
+    /* Window, last */
+    NSMenu *window = submenu(menu, @"Window", -1);
     NSMenuItem *dl = add(window, @"Downloads", @selector(showDownloads:), @"l");
     [dl setKeyEquivalentModifierMask:NSCommandKeyMask | NSAlternateKeyMask];
     [dl setTarget:[DownloadManager sharedManager]];

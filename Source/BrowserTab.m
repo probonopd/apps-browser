@@ -4,11 +4,20 @@
  */
 
 #import "BrowserTab.h"
+#import "Privacy.h"
+#import "ContentBlocking.h"
+#import "SponsorSkip.h"
+#import "SiteData.h"
+#import "TrackingCodes.h"
+#import "ConnectionSecurity.h"
 #import "BrowserWindowController.h"
 #import "BrowserFeatures.h"
 #import "ContextMenu.h"
 #import "Downloads.h"
 #import "BookmarksHistory.h"
+#import "WebMIDI.h"
+#import "SiteIcons.h"
+#import "WebSerial.h"
 
 @implementation BrowserTab
 
@@ -20,11 +29,18 @@
     _controller = controller;
     _title = [@"New Tab" copy];
 
-    _webView = [[BrowserWebView alloc] initWithFrame:NSMakeRect(0, 0, 1024, 700)];
+    _webView = [[BrowserWebView alloc] initWithFrame:NSMakeRect(0, 0, 1024, 700)
+                                 usesPrivateBrowsing:[controller isPrivate]];
     [_webView setAutoresizingMask:NSViewWidthSizable | NSViewHeightSizable];
     [_webView setFrameLoadDelegate:self];
     [_webView setUIDelegate:self];
     [_webView setDownloadDelegate:self];
+    [_webView setPolicyDelegate:self];
+    WMEnableWebMIDI(_webView);
+    PRPreparePages(_webView);
+    CBPrepareView(_webView);
+    SSPrepareView(_webView);
+    WSEnableWebSerial(_webView);
 
     _item = [[NSTabViewItem alloc] initWithIdentifier:self];
     [_item setLabel:_title];
@@ -51,48 +67,6 @@
     [_controller performSelector:@selector(closeBrowserTab:) withObject:self afterDelay:0];
 }
 
-/* A page asked for the camera and/or microphone (getUserMedia). Ask once
- * per site and per kind of device; the answer lasts until Browser quits.
- * Screen sharing doesn't come here: the window server asks for that. */
-static NSMutableDictionary *mediaDecisions;
-
-static NSString *siteOfOrigin(NSString *origin)
-{
-    NSURL *u = [NSURL URLWithString:origin];
-    NSString *host = [u host];
-    if (![host length])
-        return origin;
-    NSNumber *port = [u port];
-    return port ? [NSString stringWithFormat:@"%@:%@", host, port] : host;
-}
-
-- (BOOL)webView:(WebView *)sender shouldAllowMediaCaptureFromOrigin:(NSString *)origin
-          audio:(BOOL)audio video:(BOOL)video
-{
-    (void)sender;
-    if (!audio && !video)
-        return NO;
-    if (!mediaDecisions)
-        mediaDecisions = [[NSMutableDictionary alloc] init];
-
-    NSString *site = siteOfOrigin(origin ? origin : @"");
-    NSString *what = (audio && video) ? @"your camera and microphone"
-                   : video ? @"your camera" : @"your microphone";
-    NSString *key = [NSString stringWithFormat:@"%@ %d%d", site, audio, video];
-
-    NSNumber *known = [mediaDecisions objectForKey:key];
-    if (known)
-        return [known boolValue];
-
-    NSInteger r = NSRunAlertPanel(
-        [NSString stringWithFormat:@"Allow %@ to use %@?", site, what],
-        @"Browser remembers your answer for this site until you quit.",
-        @"Allow", @"Don't Allow", nil);
-    BOOL allow = (r == NSAlertDefaultReturn);
-    [mediaDecisions setObject:[NSNumber numberWithBool:allow] forKey:key];
-    return allow;
-}
-
 /* nextbsd/apps-browser#8: the tab's window or the tab itself is closing.
  * The WebView isn't necessarily freed with it (something can still hold
  * it), and until it is, its page keeps running: a video's sound played on
@@ -102,8 +76,10 @@ static NSString *siteOfOrigin(NSString *origin)
 {
     if (_closed) return;
     _closed = YES;
+    [self _endHangSheet];
     [_webView setFrameLoadDelegate:nil];
     [_webView setUIDelegate:nil];
+    [_webView setPolicyDelegate:nil];
     [_webView stopLoading:nil];
     [_webView loadHTMLString:@"" baseURL:@"about:blank"];
 }
@@ -112,16 +88,26 @@ static NSString *siteOfOrigin(NSString *origin)
 {
     [_webView setFrameLoadDelegate:nil];
     [_webView setDownloadDelegate:nil];
+    [_webView setPolicyDelegate:nil];
     [_webView release];
     [_item release];
     [_title release];
     [_typedAddress release];
+    [_deferredURL release];
+    [_pageURL release];
+    [_icon release];
+    [_scriptlets release];
+    [_scriptletCalls release];
+    [_httpFallback release];
     [super dealloc];
 }
 
 - (WebView *)webView          { return _webView; }
 - (NSTabViewItem *)tabViewItem { return _item; }
 - (NSString *)title           { return _title; }
+- (NSImage *)icon             { return _icon; }
+- (BOOL)isPinned              { return _pinned; }
+- (void)setPinned:(BOOL)pinned { _pinned = pinned; }
 - (double)progress            { return _progress; }
 - (BOOL)isLoading             { return _loading; }
 - (NSString *)typedAddress    { return _typedAddress; }
@@ -133,9 +119,43 @@ static NSString *siteOfOrigin(NSString *origin)
     _typedAddress = [s copy];
 }
 
+/* After WebKit is done with the failed load: it still commits its own
+ * error page for it, which would replace a load started now. */
+- (void)_loadHTTPFallback
+{
+    [self performSelector:@selector(loadURLString:) withObject:[[_httpFallback copy] autorelease]
+               afterDelay:0];
+    DESTROY(_httpFallback);
+}
+
+- (void)loadTypedHostURLString:(NSString *)s
+{
+    [self loadURLString:s];
+    ASSIGN(_httpFallback, [@"http://" stringByAppendingString:[s substringFromIndex:[@"https://" length]]]);
+}
+
 - (void)loadURLString:(NSString *)s
 {
+    DESTROY(_httpFallback);
+    [_deferredURL release];
+    _deferredURL = nil;
     [_webView setMainFrameURL:s];
+}
+
+/* A page that names itself nothing (a PDF, a picture, a text file) is
+ * called by its file name, else by its site, as other browsers do. */
+static NSString *BrowserTitleForUntitledPage(NSString *address)
+{
+    NSURL *url = [NSURL URLWithString:address];
+    NSString *name = [[[url path] lastPathComponent] stringByRemovingPercentEncoding];
+
+    if (!url || [address hasPrefix:@"about:"]) {
+        return nil;
+    }
+    if ([name length] && ![name isEqualToString:@"/"]) {
+        return name;
+    }
+    return [url host];
 }
 
 - (void)_setTitle:(NSString *)t
@@ -151,6 +171,25 @@ static NSString *siteOfOrigin(NSString *origin)
     [_item setLabel:label];
     [[_item tabView] setNeedsDisplay:YES];   /* a tab behind shows it too */
     [_controller tabDidChangeState:self];
+}
+
+- (void)deferLoadOfURLString:(NSString *)url title:(NSString *)title
+{
+    [_deferredURL release];
+    _deferredURL = [url copy];
+    [self _setTitle:title];
+}
+
+- (void)loadDeferredURL
+{
+    if (_deferredURL) {
+        [self loadURLString:[[_deferredURL retain] autorelease]];
+    }
+}
+
+- (NSString *)URLString
+{
+    return _deferredURL ? _deferredURL : [_webView mainFrameURL];
 }
 
 /* nextbsd/nextbsd#800: pressing Return in a form's text field takes WebKit's
@@ -185,6 +224,55 @@ static NSString *const BrowserReturnSubmitsLikeClick =
 
 /* ---- WebFrameLoadDelegate ---- */
 
+/* A link from one site to another often carries codes telling the site
+ * who sent the user (TrackingCodes.h). The page opens without them; a
+ * site's links to itself keep theirs, as it may rely on its own. */
+/* The filter lists' scriptlets for the page about to load: set before it
+ * loads, so they run at its start, ahead of the page's own scripts. */
+- (void)_prepareScriptletsFor:(NSURL *)url
+{
+    NSArray *calls = CBScriptletCallsForURL(url);
+    WebUserContentController *content = [_webView userContentController];
+
+    if ([calls isEqual:_scriptletCalls]) {
+        return;
+    }
+    if (_scriptlets) {
+        [content removeUserScript:_scriptlets];
+        [_scriptlets release];
+        _scriptlets = nil;
+    }
+    ASSIGN(_scriptletCalls, calls);
+    if ([calls count]) {
+        _scriptlets = [[WebUserScript alloc] initWithSource:CBScriptletsSource(calls)
+                                              injectionTime:WebUserScriptInjectAtDocumentStart
+                                           forMainFrameOnly:NO
+                                                  worldName:nil];
+        [content addUserScript:_scriptlets];
+    }
+}
+
+- (void)webView:(WebView *)s decidePolicyForNavigationAction:(NSDictionary *)info
+        request:(NSURLRequest *)request frame:(WebFrame *)frame
+        decisionListener:(id<WebPolicyDecisionListener>)listener
+{
+    NSURL *url = [request URL];
+    /* The view names the page asked about by now; the one being left is the
+       last that was shown. */
+    NSString *from = SDSiteForHost([[NSURL URLWithString:_pageURL] host]);
+    NSURL *clean;
+
+    (void)s; (void)info; (void)frame;
+    if (!PRRemovesTrackingCodes() || (from && [from isEqualToString:SDSiteForHost([url host])])
+        || !(clean = TCURLWithoutTrackingCodes(url))) {
+        [self _prepareScriptletsFor:url];
+        [listener use];
+        return;
+    }
+    [listener ignore];
+    [self loadURLString:[clean absoluteString]];
+}
+
 - (void)webView:(WebView *)s didStartProvisionalLoadForFrame:(id)f
 {
     (void)s; (void)f;
@@ -198,12 +286,36 @@ static NSString *const BrowserReturnSubmitsLikeClick =
 - (void)webView:(WebView *)s didCommitLoadForFrame:(id)f
 {
     (void)f;
+    /* Loaded: later failures of the tab are shown, not retried. */
+    DESTROY(_httpFallback);
     [s evaluateJavaScript:BrowserReturnSubmitsLikeClick completionHandler:nil];
     BFPageDidCommit(self);   /* zoom, right-click menu, find */
+    /* Another page, maybe another site: its icon comes when known. */
+    [_icon release];
+    _icon = nil;
     if (_showingError)
         _showingError = NO;   /* Browser's own error page: not a visit */
-    else
+    else {
         BHRecordVisit(s);   /* History */
+        [self _notePageURL:[s mainFrameURL]];
+    }
+}
+
+- (void)_notePageURL:(NSString *)url
+{
+    /* A page's process that ends reports an empty address first. */
+    if (![url length]) {
+        return;
+    }
+    if (url != _pageURL) {
+        [_pageURL release];
+        _pageURL = [url copy];
+    }
+}
+
+- (NSString *)pageURL
+{
+    return _pageURL;
 }
 
 - (void)webView:(WebView *)s didChangeProgress:(double)p
@@ -217,8 +329,59 @@ static NSString *const BrowserReturnSubmitsLikeClick =
  * sites navigate this way): show the new one. */
 - (void)webView:(WebView *)s didChangeLocationWithinPageForFrame:(id)f
 {
-    (void)s; (void)f;
+    (void)f;
     BHRecordVisit(s);   /* History */
+    [self _notePageURL:[s mainFrameURL]];
+    [_controller tabDidChangeState:self];
+}
+
+- (WebMediaCaptureState)captureState
+{
+    WebMediaCaptureState camera = [_webView cameraCaptureState];
+    WebMediaCaptureState microphone = [_webView microphoneCaptureState];
+
+    if (camera == WebMediaCaptureActive || microphone == WebMediaCaptureActive) {
+        return WebMediaCaptureActive;
+    }
+    if (camera == WebMediaCaptureMuted || microphone == WebMediaCaptureMuted) {
+        return WebMediaCaptureMuted;
+    }
+    return WebMediaCaptureNone;
+}
+
+- (void)webViewAudioStateDidChange:(WebView *)s
+{
+    (void)s;
+    [_controller tabDidChangeState:self];
+}
+
+- (void)webViewEnterFullScreen:(WebView *)s
+{
+    (void)s;
+    [_controller pageEnteredFullScreenInTab:self];
+}
+
+- (void)webViewExitFullScreen:(WebView *)s
+{
+    (void)s;
+    [_controller pageExitedFullScreenInTab:self];
+}
+
+- (void)webViewMediaCaptureStateDidChange:(WebView *)s
+{
+    (void)s;
+    [_controller tabDidChangeState:self];
+}
+
+- (void)webView:(WebView *)s didReceiveIcon:(NSImage *)image forFrame:(id)f
+{
+    (void)s; (void)f;
+    [_icon release];
+    _icon = [image retain];
+    /* A private page leaves no trace, its icon on disk included. */
+    if (![s usesPrivateBrowsing]) {
+        SIStoreIcon(image, _pageURL);
+    }
     [_controller tabDidChangeState:self];
 }
 
@@ -238,9 +401,30 @@ static NSString *const BrowserReturnSubmitsLikeClick =
     _progress = 1.0;
     if (![_title length] || [_title isEqualToString:@"New Tab"]) {
         NSString *t = [s mainFrameTitle];
+        if (![t length]) {
+            t = BrowserTitleForUntitledPage([s mainFrameURL]);
+        }
         if ([t length]) [self _setTitle:t];
     }
     [_controller tabDidChangeState:self];
+}
+
+/* The site's certificate could not be trusted: the page was not loaded,
+ * and the user decides on the warning whether to go ahead. */
+- (void)webView:(WebView *)s didFailLoadWithCertificate:(WebCertificate *)certificate
+         errors:(NSUInteger)errors forURL:(NSString *)url
+{
+    _loading = NO;
+    _progress = 0.0;
+    [_controller tabDidChangeState:self];
+    /* The user typed only a host: no https was asked for, so the host is
+       reached over http (a router with a self-made certificate, a server
+       without TLS), as the lock then shows, rather than warned about. */
+    if (_httpFallback) {
+        [self _loadHTTPFallback];
+        return;
+    }
+    CSWarnAboutCertificate(s, certificate, errors, url, [_controller window]);
 }
 
 - (void)webView:(WebView *)s didFailLoadWithError:(NSError *)e forFrame:(id)f
@@ -255,6 +439,14 @@ static NSString *const BrowserReturnSubmitsLikeClick =
          && [e code] == WebKitErrorFrameLoadInterruptedByPolicyChange)
         || ([[e domain] isEqualToString:NSURLErrorDomain] && [e code] == NSURLErrorCancelled)) {
         [_controller tabDidChangeState:self];
+        return;
+    }
+
+    /* A typed host without TLS (a router, a local server): reached over
+       http, as other browsers do, rather than an error. The lock shows
+       that the connection is not secure. */
+    if (_httpFallback) {
+        [self _loadHTTPFallback];
         return;
     }
 

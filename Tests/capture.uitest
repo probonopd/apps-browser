@@ -1,0 +1,46 @@
+#!/usr/bin/env run_uitest
+# Browser: a page using the camera says so under the lock, where it can be
+# stopped. WebKit's pretend camera stands in for a real one.
+#
+# Run with: run_uitest Tests/capture.uitest (Browser installed in SYSTEM)
+
+shell "${testdir}/Fixtures/serve.sh ${testdir}/Fixtures/capture.html 8766 >/dev/null 2>&1 &"
+# Last time's windows would come back instead of a new one.
+shell "WEBKIT_MOCK_CAPTURE_DEVICES=1 /System/Applications/Browser.app/Browser -RestoreSession NO >/dev/null 2>&1 &"
+wait 5s
+target application "Browser"
+wait until window "New Tab" timeout 30s
+
+select menu "File/Open Location…"
+# Typed in one go: run_uitest's type gives each piece 2 s and is slow.
+shell "sleep 0.3; xdotool type --delay 1 'http://127.0.0.1:8766/'"
+press key "Return"
+wait until window "Camera not asked" timeout 20s
+# WebKit asks only after the user did something on the page; the page is
+# one big button, under the address field.
+hover textfield "http://127.0.0.1:8766/"
+shell "xdotool mousemove_relative 0 200 sleep 0.3 mousedown 1 sleep 0.2 mouseup 1"
+wait until text contains "to use your camera?" timeout 20s
+click button "Allow"
+wait until window "Camera in use" timeout 15s
+
+click button "Not secure"
+wait until window "127.0.0.1" timeout 10s
+assert text contains "This page is using your camera."
+click button "Stop" in window "127.0.0.1"
+wait until window "Camera stopped" timeout 10s
+# The page hears of the stop before Browser hears that capture ended.
+wait 2s
+
+# Back to Ask, so the test leaves no answer behind.
+click button "Not secure"
+wait until window "127.0.0.1" timeout 10s
+assert not exists button "Stop" in window "127.0.0.1"
+hover popup "Allow" in window "127.0.0.1"
+shell "xdotool mousedown 1 sleep 0.6 mousemove_relative -- 0 -12 sleep 0.2 mousemove_relative -- 0 -10 sleep 0.4 mouseup 1"
+wait until not exists popup "Allow" in window "127.0.0.1" timeout 5s
+click button "Done" in window "127.0.0.1"
+
+select menu "Browser/Quit Browser"
+wait until not exists application "Browser" timeout 20s
+shell "pkill -f Fixtures/serve"

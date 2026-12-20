@@ -1,0 +1,11 @@
+<!DOCTYPE html>
+<html><head><meta charset="utf-8"><title>Color not chosen</title></head>
+<body style="margin:0">
+<!-- A color input at the top of the page, tall enough to hit. -->
+<input id="pick" type="color" value="#336699" style="width:300px;height:60px">
+<script>
+document.getElementById("pick").oninput = function (e) {
+    document.title = "Color " + e.target.value;
+};
+</script>
+</body></html>

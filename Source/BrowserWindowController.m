@@ -4,13 +4,20 @@
  */
 
 #import "BrowserWindowController.h"
+#import "AddressFieldCell.h"
+#import "StatusBar.h"
 #import "BrowserTab.h"
 #import "WebApp.h"
 #import "BrowserFeatures.h"
 #import "BookmarksHistory.h"
+#import "Glyphs.h"
+#import "ConnectionSecurity.h"
+#import "AppearanceMetrics.h"
+#import "SearchEngines.h"
+#import "Session.h"
+#import "SiteData.h"
 
-#define BAR_HEIGHT   34.0
-#define STATUS_HEIGHT 18.0
+#define STATUS_HEIGHT ([BrowserStatusBar preferredHeight])
 
 static NSMutableArray *sWindows = nil;
 
@@ -31,6 +38,34 @@ static NSMutableArray *sWindows = nil;
         return YES;
     return [super performKeyEquivalent:e];
 }
+
+/* Chrome's F11 and F12, next to the menu items' own shortcuts. Caught here:
+   a function key without modifiers goes straight to the first responder,
+   and the address field would take it as typing. */
+- (void)sendEvent:(NSEvent *)e
+{
+    if ([e type] == NSKeyDown
+        && ([e modifierFlags] & (NSCommandKeyMask | NSShiftKeyMask
+                                 | NSAlternateKeyMask | NSControlKeyMask)) == 0
+        && [[e charactersIgnoringModifiers] length] == 1) {
+        unichar c = [[e charactersIgnoringModifiers] characterAtIndex:0];
+        SEL action = c == NSF11FunctionKey ? @selector(toggleFullScreen:)
+                   : c == NSF12FunctionKey ? @selector(showDeveloperTools:) : NULL;
+        if (action && [NSApp sendAction:action to:nil from:self]) {
+            return;
+        }
+        /* Esc first takes a page out of full screen, then stops a page
+           that is loading, as in Chrome, whichever view has the focus;
+           otherwise it is the focused control's. */
+        if (c == 0x1b && [(BrowserWindowController *)[self delegate] exitPageFullScreen]) {
+            return;
+        }
+        if (c == 0x1b && [(BrowserWindowController *)[self delegate] stopLoadingIfLoading]) {
+            return;
+        }
+    }
+    [super sendEvent:e];
+}
 @end
 
 @implementation BrowserWindowController
@@ -46,21 +81,44 @@ static NSMutableArray *sWindows = nil;
     return c;
 }
 
-- (NSButton *)_barButton:(NSString *)title frame:(NSRect)f action:(SEL)sel
++ (BrowserWindowController *)openNewPrivateWindow
 {
-    NSButton *b = [[NSButton alloc] initWithFrame:f];
-    [b setTitle:title];
-    [b setBezelStyle:NSRegularSquareBezelStyle];
-    [b setTarget:self];
-    [b setAction:sel];
-    [b setAutoresizingMask:NSViewMaxXMargin];
-    return [b autorelease];
+    BrowserWindowController *c = [[self alloc] initPrivate:YES];
+    if (!sWindows) sWindows = [[NSMutableArray alloc] init];
+    [sWindows addObject:c];
+    [[c window] makeKeyAndOrderFront:nil];
+    return c;
+}
+
++ (NSArray *)windowControllers
+{
+    return sWindows;
 }
 
 - (id)init
 {
+    return [self initPrivate:NO];
+}
+
+- (BOOL)isPrivate
+{
+    return _private;
+}
+
+/* The window's name with what it shows: private windows say so, as every
+   tab in them is private. */
+- (NSString *)_windowTitle:(NSString *)title
+{
+    NSString *t = [title length] ? title : (WAIsWebApp() ? WAName() : @"Browser");
+    return _private ? [t stringByAppendingString:@" (Private)"] : t;
+}
+
+- (id)initPrivate:(BOOL)private
+{
     self = [super init];
     if (!self) return nil;
+    /* Before the first tab: its view is made private or not. */
+    _private = private && !WAIsWebApp();
 
     _tabs = [[NSMutableArray alloc] init];
 
@@ -71,7 +129,7 @@ static NSMutableArray *sWindows = nil;
                           | NSMiniaturizableWindowMask | NSResizableWindowMask
                     backing:NSBackingStoreBuffered
                       defer:NO];
-    [_window setTitle:WAIsWebApp() ? WAName() : @"Browser"];
+    [_window setTitle:[self _windowTitle:nil]];
     [_window setDelegate:(id)self];
     [_window setAcceptsMouseMovedEvents:YES];
 
@@ -105,73 +163,34 @@ static NSMutableArray *sWindows = nil;
         return self;
     }
 
-    /* --- control bar across the top --- */
-    _barView = [[NSView alloc] initWithFrame:
-        NSMakeRect(0, NSMaxY(b) - BAR_HEIGHT, NSWidth(b), BAR_HEIGHT)];
-    [_barView setAutoresizingMask:NSViewWidthSizable | NSViewMinYMargin];
-
-    CGFloat x = 6.0, bw = 34.0, by = 4.0, bh = 26.0;
-    _backButton    = [self _barButton:@"<" frame:NSMakeRect(x, by, bw, bh)
-                               action:@selector(goBack:)];              x += bw + 3;
-    _forwardButton = [self _barButton:@">" frame:NSMakeRect(x, by, bw, bh)
-                               action:@selector(goForward:)];           x += bw + 3;
-    _reloadButton  = [self _barButton:@"Reload" frame:NSMakeRect(x, by, 60, bh)
-                               action:@selector(reloadOrStop:)];        x += 63;
-    [_barView addSubview:_backButton];
-    [_barView addSubview:_forwardButton];
-    [_barView addSubview:_reloadButton];
-
-    CGFloat newTabW = 30.0;
-    CGFloat fieldW = NSWidth(b) - x - newTabW - 12.0;
-    _urlField = [[NSTextField alloc] initWithFrame:NSMakeRect(x, by, fieldW, bh)];
-    [_urlField setAutoresizingMask:NSViewWidthSizable];
-    [_urlField setTarget:self];
-    [_urlField setAction:@selector(urlEntered:)];
-    [[_urlField cell] setPlaceholderString:@"Enter a URL or search term"];
-    [_barView addSubview:_urlField];
-
-    NSButton *plus = [self _barButton:@"+"
-        frame:NSMakeRect(NSWidth(b) - newTabW - 6.0, by, newTabW, bh)
-        action:@selector(newTab:)];
-    [plus setAutoresizingMask:NSViewMinXMargin];
-    [_barView addSubview:plus];
-    BFInstallToolbarItems(self, _barView, _urlField);   /* Downloads */
-
-    /* Progress bar sits flush along the bottom edge of the control bar. */
-    _progress = [[NSProgressIndicator alloc]
-        initWithFrame:NSMakeRect(0, 0, NSWidth(b), 3.0)];
-    [_progress setIndeterminate:NO];
-    [_progress setMinValue:0.0];
-    [_progress setMaxValue:1.0];
-    [_progress setAutoresizingMask:NSViewWidthSizable];
-    [_progress setHidden:YES];
-    [_barView addSubview:_progress];
-
-    [cv addSubview:_barView];
+    /* --- the toolbar (BrowserToolbar.m) --- */
+    [self _buildToolbarViews];
 
     /* --- status line along the bottom --- */
-    _status = [[NSTextField alloc] initWithFrame:
+    _status = [[BrowserStatusBar alloc] initWithFrame:
         NSMakeRect(0, 0, NSWidth(b), STATUS_HEIGHT)];
-    [_status setEditable:NO];
-    [_status setSelectable:NO];
-    [_status setBordered:NO];
-    [_status setBezeled:NO];
-    [_status setDrawsBackground:NO];
-    [_status setFont:[NSFont systemFontOfSize:10.0]];
-    [_status setStringValue:@""];
     [_status setAutoresizingMask:NSViewWidthSizable | NSViewMaxYMargin];
     [cv addSubview:_status];
 
-    /* --- tabs fill the rest --- */
+    /* --- the tabs (TabStrip.h), then the pages fill the rest --- */
+    CGFloat stripH = [TabStrip height];
     _tabView = [[NSTabView alloc] initWithFrame:
         NSMakeRect(0, STATUS_HEIGHT,
-                   NSWidth(b), NSHeight(b) - BAR_HEIGHT - STATUS_HEIGHT)];
+                   NSWidth(b), NSHeight(b) - STATUS_HEIGHT - stripH)];
+    [_tabView setTabViewType:NSNoTabsNoBorder];
     [_tabView setAutoresizingMask:NSViewWidthSizable | NSViewHeightSizable];
     [_tabView setDelegate:(id)self];
     [cv addSubview:_tabView];
+    _tabStrip = [[TabStrip alloc] initWithFrame:
+        NSMakeRect(0, NSMaxY(b) - stripH, NSWidth(b), stripH)
+                                        tabView:_tabView controller:self];
+    [_tabStrip setAutoresizingMask:NSViewWidthSizable | NSViewMinYMargin];
+    [cv addSubview:_tabStrip];
 
     /* The star and the address suggestions. */
-    BHInstallInWindow(self, _barView, _urlField, _tabView);
+    BHInstallInWindow(self, _addressView, _urlField, _tabView);
+    /* Last: the toolbar takes its height from the content area. */
+    [_window setToolbar:[self _makeToolbar]];
 
     /* Create the first tab empty: the caller loads the start URL into it.
      * Going through -newTab: would load the home page first and that load
@@ -182,13 +201,17 @@ static NSMutableArray *sWindows = nil;
 
 - (void)dealloc
 {
+    [[NSNotificationCenter defaultCenter] removeObserver:self];
+    [_tabStrip release];
     [_tabs release];
     [_window release];
     [_downloadStatus release];
+    [_hoverLink release];
     [super dealloc];
 }
 
 - (NSWindow *)window { return _window; }
+- (NSArray *)tabs { return _tabs; }
 
 - (BrowserTab *)_currentTab
 {
@@ -237,6 +260,55 @@ static NSMutableArray *sWindows = nil;
     [self closeBrowserTab:[self _currentTab]];
 }
 
+- (void)moveBrowserTab:(BrowserTab *)tab toIndex:(NSInteger)index
+{
+    NSTabViewItem *item = [tab tabViewItem];
+
+    NSInteger pinned = (NSInteger)[self pinnedTabCount];
+
+    if (![_tabs containsObject:tab] || index < 0 || index >= (NSInteger)[_tabs count]) {
+        return;
+    }
+    /* Pinned tabs and the others each keep to their own part of the strip. */
+    if ([tab isPinned]) {
+        index = MIN(index, pinned - 1);
+    } else {
+        index = MAX(index, pinned);
+    }
+    [[tab retain] autorelease];
+    [[item retain] autorelease];
+    [_tabs removeObject:tab];
+    [_tabs insertObject:tab atIndex:(NSUInteger)index];
+    [_tabView removeTabViewItem:item];
+    [_tabView insertTabViewItem:item atIndex:index];
+    [_tabView selectTabViewItem:item];
+    /* The session keeps the tabs' order. */
+    [self tabDidChangeState:nil];
+}
+
+- (NSUInteger)pinnedTabCount
+{
+    NSUInteger n = 0;
+
+    for (BrowserTab *t in _tabs) {
+        if ([t isPinned]) {
+            n++;
+        }
+    }
+    return n;
+}
+
+- (void)setBrowserTab:(BrowserTab *)tab pinned:(BOOL)pinned
+{
+    if ([tab isPinned] == pinned) {
+        return;
+    }
+    /* Pinning: last of the pinned; unpinning: first of the others. */
+    [tab setPinned:pinned];
+    [self moveBrowserTab:tab toIndex:pinned ? (NSInteger)[self pinnedTabCount] - 1
+                                            : (NSInteger)[self pinnedTabCount]];
+}
+
 - (void)closeBrowserTab:(BrowserTab *)tab
 {
     if (!tab || ![_tabs containsObject:tab]) return;
@@ -245,20 +317,63 @@ static NSMutableArray *sWindows = nil;
         return;
     }
     BHTabWillClose([tab webView], [tab title]);   /* Recently Closed */
+    [self tabWillClose:tab];
     [tab close];
     [_tabView removeTabViewItem:[tab tabViewItem]];
     [_tabs removeObject:tab];
     [self tabDidChangeState:nil];
 }
 
+- (BOOL)stopLoadingIfLoading
+{
+    WebView *w = [self _currentWebView];
+
+    if (![w isLoading]) {
+        return NO;
+    }
+    [w stopLoading:nil];
+    return YES;
+}
+
 - (void)goBack:(id)sender    { (void)sender; [[self _currentWebView] goBack:nil]; }
 - (void)goForward:(id)sender { (void)sender; [[self _currentWebView] goForward:nil]; }
+
+- (BOOL)openURLString:(NSString *)url forClick:(NSEvent *)e
+{
+    NSUInteger m = [e modifierFlags];
+    BOOL middle = ([e type] == NSOtherMouseDown || [e type] == NSOtherMouseUp)
+                  && [e buttonNumber] == 2;
+    BrowserTab *current = [self _currentTab], *tab;
+
+    if (![url length]) {
+        return NO;
+    }
+    if (m & NSAlternateKeyMask) {
+        BrowserWindowController *c = _private ? [BrowserWindowController openNewPrivateWindow]
+                                              : [BrowserWindowController openNewWindowWithURL:nil];
+        [c loadURLString:url];
+        return YES;
+    }
+    if (!(m & NSCommandKeyMask) && !middle) {
+        return NO;
+    }
+    tab = [self newTabReturningTab];
+    [tab loadURLString:url];
+    if (!(m & NSShiftKeyMask) && current) {
+        [_tabView selectTabViewItem:[current tabViewItem]];
+    }
+    return YES;
+}
 
 - (void)reloadOrStop:(id)sender
 {
     (void)sender;
     WebView *w = [self _currentWebView];
     if (!w) return;
+    /* Command-Reload: the page again, in a new tab. */
+    if (![w isLoading] && [self openURLString:[w mainFrameURL] forClick:[NSApp currentEvent]]) {
+        return;
+    }
     if ([w isLoading]) [w stopLoading:nil];
     else               [w reload:nil];
 }
@@ -289,19 +404,27 @@ static NSMutableArray *sWindows = nil;
         return [@"https://" stringByAppendingString:s];
 
     /* Otherwise treat it as a search. */
-    NSMutableString *q = [NSMutableString stringWithString:s];
-    [q replaceOccurrencesOfString:@" " withString:@"+"
-                          options:0 range:NSMakeRange(0, [q length])];
-    return [@"https://duckduckgo.com/?q=" stringByAppendingString:q];
+    return SEURLForTerms(s);
 }
 
 - (void)urlEntered:(id)sender
 {
     (void)sender;
-    NSString *u = [self _normalizeInput:[_urlField stringValue]];
+    NSString *typed = [_urlField stringValue];
+    NSString *u = [self _normalizeInput:typed];
     [[self _currentTab] setTypedAddress:nil];
     if (u) {
-        [self loadURLString:u];
+        if ([u hasPrefix:@"https://"] && [typed rangeOfString:@"://"].location == NSNotFound
+            && [u hasSuffix:[typed stringByTrimmingCharactersInSet:
+                                [NSCharacterSet whitespaceAndNewlineCharacterSet]]]) {
+            BrowserTab *tab = [self _currentTab];
+            if (tab) {
+                [_urlField setStringValue:u];
+                [tab loadTypedHostURLString:u];
+            }
+        } else {
+            [self loadURLString:u];
+        }
         /* The page takes the keyboard, as in other browsers, and the
            address field shows where the tab really is from now on (an
            address that turned into a download leaves the page as it was). */
@@ -339,31 +462,45 @@ static NSMutableArray *sWindows = nil;
 - (void)tabDidChangeState:(BrowserTab *)tab
 {
     BrowserTab *cur = [self _currentTab];
+
+    [_tabStrip setNeedsDisplay:YES];
+    BSSessionDidChange();
+    SDOpenSitesDidChange();
+    /* The front tab's icon, whichever tab told: it may be the one whose
+       icon just arrived. */
+    if ([(AddressFieldCell *)[_urlField cell] icon] != [cur icon]) {
+        [(AddressFieldCell *)[_urlField cell] setIcon:[cur icon]];
+        [_urlField setNeedsDisplay:YES];
+    }
     if (tab && tab != cur)
         return;  /* background tab: only its label needed updating */
 
     WebView *w = [cur webView];
     if (!w) return;
 
-    [_backButton setEnabled:[w canGoBack]];
-    [_forwardButton setEnabled:[w canGoForward]];
-    [_reloadButton setTitle:[w isLoading] ? @"Stop" : @"Reload"];
-
-    if ([w isLoading]) {
-        [_progress setHidden:NO];
-        [_progress setDoubleValue:[w estimatedProgress]];
-        [_status setStringValue:@"Loading..."];
-    } else {
-        [_progress setHidden:YES];
-        [_status setStringValue:_downloadStatus ? _downloadStatus : @""];
-    }
+    CSUpdateLock(_lockButton, w);
+    [_navControl setEnabled:[w canGoBack] forSegment:0];
+    [_navControl setEnabled:[w canGoForward] forSegment:1];
+    [_reloadButton setImage:BGGlyphImage([w isLoading] ? BGStop : BGReload, METRICS_BEVEL_ICON_SIDE)];
+    [_reloadButton setToolTip:[w isLoading] ? @"Stop loading this page" : @"Reload this page"];
 
     NSString *u = [w mainFrameURL];
+    /* An empty page is there before the bar could show anything, so a
+     * bar would only flash and glide out. */
+    if ([u isEqualToString:@"about:blank"]) {
+        [_progress reset];
+    } else if ([w isLoading]) {
+        [_progress setFraction:[w estimatedProgress]];
+    } else {
+        [_progress finish];
+    }
+    [self _updateStatus];
+
     if ([u length] && ![_urlField currentEditor])
         [_urlField setStringValue:u];
 
     NSString *t = [cur title];
-    [_window setTitle:[t length] ? t : (WAIsWebApp() ? WAName() : @"Browser")];
+    [_window setTitle:[self _windowTitle:t]];
     BHWindowDidChangeState(self, u, t);   /* the star */
 }
 
@@ -373,8 +510,30 @@ static NSMutableArray *sWindows = nil;
         return;
     [_downloadStatus release];
     _downloadStatus = [status copy];
-    if (![[[self _currentTab] webView] isLoading])
-        [_status setStringValue:_downloadStatus ? _downloadStatus : @""];
+    [self _updateStatus];
+}
+
+/* The link under the pointer comes first, as in other browsers: it says
+   where a click would go. Then that the page loads, then a download. */
+- (void)_updateStatus
+{
+    if ([_hoverLink length]) {
+        [_status setText:_hoverLink];
+    } else if ([[self _currentWebView] isLoading]) {
+        [_status setText:@"Loading..."];
+    } else {
+        [_status setText:_downloadStatus ? _downloadStatus : @""];
+    }
+}
+
+- (void)showHoveredLink:(NSString *)url
+{
+    if (url == _hoverLink || [url isEqualToString:_hoverLink]) {
+        return;
+    }
+    [_hoverLink release];
+    _hoverLink = [url copy];
+    [self _updateStatus];
 }
 
 /* ---- NSTabView delegate ---- */
@@ -396,6 +555,11 @@ static NSMutableArray *sWindows = nil;
 {
     (void)tv; (void)item;
     BrowserTab *cur = [self _currentTab];
+    /* A page in full screen gives the screen up with its tab. */
+    if (_fullScreenTab && _fullScreenTab != cur) {
+        [self exitPageFullScreen];
+    }
+    [cur loadDeferredURL];
     if (_urlField && cur) {
         NSString *typed = [cur typedAddress];
         NSString *u = typed ? typed : [[cur webView] mainFrameURL];
@@ -417,12 +581,19 @@ static NSMutableArray *sWindows = nil;
 - (void)windowWillClose:(NSNotification *)n
 {
     (void)n;
+    /* Closing the last window ends Browser: the session to come back to is
+       the one with this window in it. */
+    if ([sWindows count] == 1) {
+        BSSessionWillEnd();
+    }
     /* Recently Closed */
     for (BrowserTab *t in _tabs)
         BHTabWillClose([t webView], [t title]);
     /* Its pages end with the window (apps-browser#8). */
     [_tabs makeObjectsPerformSelector:@selector(close)];
     [sWindows removeObject:self];
+    BSSessionDidChange();
+    SDOpenSitesDidChange();
     if ([sWindows count] == 0)
         [NSApp terminate:nil];
 }

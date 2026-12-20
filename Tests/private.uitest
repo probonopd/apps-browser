@@ -1,0 +1,26 @@
+#!/usr/bin/env run_uitest
+# Browser: a private window does not see what the site keeps in normal
+# windows, and says that it is private.
+#
+# Run with: run_uitest Tests/private.uitest (Browser installed in SYSTEM)
+
+shell "${testdir}/Fixtures/serve.sh ${testdir}/Fixtures/storage.html 8771 >/dev/null 2>&1 &"
+# The normal window keeps something for the site.
+shell "/System/Applications/Browser.app/Browser -RestoreSession NO http://127.0.0.1:8771/ >/dev/null 2>&1 &"
+wait 5s
+target application "Browser"
+# The first load may or may not find something from an earlier run.
+wait 8s
+select menu "View/Reload"
+wait until window "Storage kept" timeout 15s
+
+select menu "File/New Private Window"
+wait until window "New Tab (Private)" timeout 10s
+select menu "File/Open Location…"
+shell "sleep 0.3; xdotool type --delay 1 'http://127.0.0.1:8771/'"
+press key "Return"
+wait until window "Storage empty (Private)" timeout 15s
+
+select menu "Browser/Quit Browser"
+wait until not exists application "Browser" timeout 20s
+shell "pkill -f Fixtures/serve"

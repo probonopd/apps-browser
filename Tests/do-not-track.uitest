@@ -1,0 +1,25 @@
+#!/usr/bin/env run_uitest
+# Browser: every request asks websites not to track (DNT: 1 and
+# Sec-GPC: 1), on by default; also requests made by the page itself.
+#
+# Run with: run_uitest Tests/do-not-track.uitest (Browser installed in SYSTEM)
+
+shell "rm -f /tmp/do-not-track-request.txt"
+shell "${testdir}/Fixtures/serve.sh ${testdir}/Fixtures/do-not-track.html 8768 >/dev/null 2>&1 &"
+shell "nc -N -l 127.0.0.1 8769 < /dev/null > /tmp/do-not-track-request.txt 2>/dev/null &"
+shell "/System/Applications/Browser.app/Browser -RestoreSession NO >/dev/null 2>&1 &"
+wait 5s
+target application "Browser"
+wait until window "New Tab" timeout 30s
+
+select menu "File/Open Location…"
+shell "sleep 0.3; xdotool type --delay 1 'http://127.0.0.1:8768/'"
+press key "Return"
+wait until window "Do Not Track" timeout 20s
+wait 2s
+shell "grep -qi '^DNT: 1' /tmp/do-not-track-request.txt"
+shell "grep -qi '^Sec-GPC: 1' /tmp/do-not-track-request.txt"
+
+select menu "Browser/Quit Browser"
+wait until not exists application "Browser" timeout 20s
+shell "pkill -f Fixtures/serve; pkill -f 'nc -N -l 127.0.0.1 8769'; rm -f /tmp/do-not-track-request.txt"

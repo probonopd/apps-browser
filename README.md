@@ -11,6 +11,18 @@ one for Gershwin.
 - Video and audio, and calls with camera, microphone and screen sharing
   where the system provides them
 - Web apps: a site in a window of its own, as an app
+- Private windows, and last time's windows and tabs back at launch
+- Ads, trackers and malware blocked with uBlock Origin's filter lists,
+  downloaded when needed, with the scriptlets that answer cookie notices and
+  remove ads from videos; lists are chosen in Preferences
+- Privacy: cross-site tracking prevention, third-party cookies blocked, Do Not
+  Track, tracking codes removed from addresses, and per-site cookies, website
+  data and permissions (Cookies and Website Data)
+- Full screen for a page (a video's button), smooth wheel scrolling in the
+  direction the desktop uses, and frames that reach the window without
+  copies where the engine can draw on the GPU
+- Web MIDI and Web Serial, and Browser as the default browser for links and
+  HTML files
 - `--snapshot <file>` saves the page as a picture without showing a window
 
 WebKit comes from [webkit-on-gnustep](https://github.com/webkit-on-gnustep):

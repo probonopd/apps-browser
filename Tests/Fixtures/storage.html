@@ -1,0 +1,9 @@
+<!DOCTYPE html>
+<html><head><meta charset="utf-8"><title>Storage</title></head>
+<body><p>Shows what an earlier visit of the site kept, then keeps something.</p>
+<script>
+var kept = localStorage.getItem("visit");
+document.title = "Storage " + (kept ? "kept" : "empty");
+localStorage.setItem("visit", "kept");
+</script>
+</body></html>

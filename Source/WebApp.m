@@ -3,6 +3,8 @@
  * SPDX-License-Identifier: MIT
  */
 
+#import "AppearanceMetrics.h"
+#import "SheetControls.h"
 #import "WebApp.h"
 #import <WebKit/WebKit.h>
 #include <objc/runtime.h>
@@ -685,7 +687,7 @@ static NSString *WAMakeBundle(NSString *name, NSString *url, NSImage *icon, NSSt
 
 /* The Add to Dock panel's spacing, as an alert's: the theme's
    AppearanceMetrics.h (nextbsd/nextbsd#871). */
-#define WAPanelWidth 420.0
+#define WAPanelWidth 500.0	/* METRICS_ALERT_MIN_WIDTH */
 #define WAMargin 24.0		/* METRICS_CONTENT_SIDE_MARGIN, METRICS_ICON_TOP */
 #define WABottomMargin 20.0	/* METRICS_CONTENT_BOTTOM_MARGIN */
 #define WAIconSide 64.0		/* METRICS_ICON_SIDE */
@@ -697,30 +699,29 @@ static NSString *WAMakeBundle(NSString *name, NSString *url, NSImage *icon, NSSt
 #define WAButtonGap 12.0	/* METRICS_BUTTON_HORIZ_INTERSPACE */
 #define WALabelGap 8.0		/* METRICS_SPACE_8 */
 #define WAGroupGap 20.0		/* METRICS_SPACE_20 */
-/* The label, the site under it, the field, then the buttons. */
-#define WAPanelHeight (WAMargin + 22 + WALabelGap + 18 + WALabelGap \
-                       + WAFieldHeight + WAGroupGap + WAButtonHeight \
-                       + WABottomMargin)
 
 /* The Add to Dock panel: the icon, the name, Cancel and Add. Returns the
    name, or nil if cancelled. */
 static NSString *WAAskName(NSString *name, NSImage *icon, NSString *url)
 {
-    NSPanel *panel = [[NSPanel alloc] initWithContentRect:NSMakeRect(0, 0, WAPanelWidth,
-                                                                     WAPanelHeight)
+    /* The label, the site under it, the field, then the buttons; the
+       label wraps, as a translation may need. */
+    NSTextField *label = SCLabel(@"Add this website to the Dock as an app:", WATextWidth,
+                                 METRICS_FONT_SYSTEM_REGULAR_13);
+    NSTextField *site = SCLabel([[NSURL URLWithString:url] host] ?: url, WATextWidth,
+                                METRICS_FONT_SYSTEM_REGULAR_11);
+    CGFloat height = MAX(WAMargin + NSHeight([label frame]) + WALabelGap + NSHeight([site frame])
+                             + WALabelGap,
+                         WAMargin + WAIconSide + WALabelGap)
+                     + WAFieldHeight + WAGroupGap + WAButtonHeight + WABottomMargin;
+    NSPanel *panel = [[NSPanel alloc] initWithContentRect:NSMakeRect(0, 0, WAPanelWidth, height)
                                                 styleMask:NSTitledWindowMask
                                                   backing:NSBackingStoreBuffered
                                                     defer:NO];
     NSView *cv = [panel contentView];
     NSImageView *iv = [[[NSImageView alloc] initWithFrame:
-        NSMakeRect(WAMargin, WAPanelHeight - WAMargin - WAIconSide,
+        NSMakeRect(WAMargin, height - WAMargin - WAIconSide,
                    WAIconSide, WAIconSide)] autorelease];
-    NSTextField *label = [[[NSTextField alloc] initWithFrame:
-        NSMakeRect(WATextLeft, WAPanelHeight - WAMargin - 22,
-                   WATextWidth, 22)] autorelease];
-    NSTextField *site = [[[NSTextField alloc] initWithFrame:
-        NSMakeRect(WATextLeft, WAPanelHeight - WAMargin - 22 - WALabelGap - 18,
-                   WATextWidth, 18)] autorelease];
     NSTextField *field = [[[NSTextField alloc] initWithFrame:
         NSMakeRect(WATextLeft, WABottomMargin + WAButtonHeight + WAGroupGap,
                    WATextWidth, WAFieldHeight)] autorelease];
@@ -736,13 +737,9 @@ static NSString *WAAskName(NSString *name, NSImage *icon, NSString *url)
     [panel setTitle:@"Add to Dock"];
     [iv setImage:icon];
     [iv setImageScaling:NSImageScaleProportionallyUpOrDown];
-    for (NSTextField *t in [NSArray arrayWithObjects:label, site, nil]) {
-        [t setEditable:NO]; [t setBordered:NO]; [t setBezeled:NO];
-        [t setDrawsBackground:NO]; [t setSelectable:NO];
-    }
-    [label setStringValue:@"Add this website to the Dock as an app:"];
-    [site setStringValue:[[NSURL URLWithString:url] host] ?: url];
-    [site setFont:[NSFont systemFontOfSize:11.0]];	/* small print */
+    [label setFrameOrigin:NSMakePoint(WATextLeft, height - WAMargin - NSHeight([label frame]))];
+    [site setFrameOrigin:NSMakePoint(WATextLeft, NSMinY([label frame]) - WALabelGap
+                                                 - NSHeight([site frame]))];
     [field setStringValue:name];
     [add setTitle:@"Add"];
     [add setKeyEquivalent:@"\r"];

@@ -1,0 +1,25 @@
+#!/usr/bin/env run_uitest
+# Browser: the menu items and shortcuts people know from other browsers.
+#
+# Run with: run_uitest Tests/menus.uitest (Browser installed in SYSTEM)
+
+# Last time's windows would come back instead of a new one.
+shell "/System/Applications/Browser.app/Browser -RestoreSession NO >/dev/null 2>&1 &"
+wait 5s
+target application "Browser"
+wait until window "New Tab" timeout 30s
+
+assert menu item "Browser/Quit Browser" shortcut "Cmd+Q"
+assert menu item "File/New Window" shortcut "Cmd+N"
+assert menu item "File/New Tab" shortcut "Cmd+T"
+assert menu item "File/Close Tab" shortcut "Cmd+W"
+assert menu item "View/Reload" shortcut "Cmd+R"
+assert menu item "View/Enter Full Screen" exists
+assert menu item "View/Developer/Developer Tools" shortcut "Cmd+Alt+I"
+
+# New Tab adds a tab and gives the address field the focus.
+select menu "File/New Tab"
+wait until window "New Tab" timeout 10s
+
+select menu "Browser/Quit Browser"
+wait until not exists application "Browser" timeout 15s

@@ -1,0 +1,20 @@
+#!/usr/bin/env run_uitest
+# Browser: a page's drop-down list (<select>) opens as a menu, and the item
+# chosen in it is the page's choice.
+#
+# Run with: run_uitest Tests/select.uitest (Browser installed in SYSTEM)
+
+shell "/System/Applications/Browser.app/Browser -RestoreSession NO file://${testdir}/Fixtures/select.html >/dev/null 2>&1 &"
+wait 5s
+target application "Browser"
+wait until window "Nothing chosen" timeout 30s
+
+# The list is at the top of the page, under the address field. A click
+# opens it as a menu at the pointer; its third item is two and a half
+# items (22 points each) down.
+hover textfield "file://${testdir}/Fixtures/select.html"
+shell "xdotool mousemove_relative -- -400 70 sleep 0.3 mousedown 1 sleep 0.2 mouseup 1 sleep 1 mousemove_relative 40 55 sleep 0.3 mousedown 1 sleep 0.2 mouseup 1"
+wait until window "Chose cherry" timeout 10s
+
+select menu "Browser/Quit Browser"
+wait until not exists application "Browser" timeout 20s

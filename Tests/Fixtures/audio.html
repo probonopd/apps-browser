@@ -1,0 +1,19 @@
+<!DOCTYPE html>
+<html><head><meta charset="utf-8"><title>Audio not started</title></head>
+<body style="margin:0">
+<!-- Like older Web Audio pages: the audio is set up as the page loads and
+     never resumed by the page itself. -->
+<button style="width:100vw;height:100vh;font-size:24px">Click anywhere</button>
+<script>
+var context = new AudioContext();
+var gain = context.createGain();
+var tone = context.createOscillator();
+gain.gain.value = 0.001;
+tone.connect(gain);
+gain.connect(context.destination);
+tone.start();
+function show() { document.title = "Audio " + context.state; }
+context.onstatechange = show;
+show();
+</script>
+</body></html>

@@ -1,0 +1,3 @@
+! A filter list in uBlock Origin's syntax, for Tests/blocking.uitest.
+/tracker/pixel.gif
+##.ad-banner

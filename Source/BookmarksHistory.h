@@ -58,6 +58,9 @@ void BHAddBookmarkForFrontWindow(void);
 void BHRunClearHistoryPanel(NSWindow *parent);
 /* Bookmarks › Import Bookmarks…: pick an HTML export and import it. */
 void BHRunImportPanel(void);
+/* Bookmarks › Export Bookmarks…: the Bookmarks Menu as a Netscape-format
+   file, which other browsers import. */
+void BHRunExportPanel(void);
 /* An address worth keeping in history or bookmarks (http, https, file). */
 BOOL BHIsRecordableURL(NSString *url);
 /* "github.com/nextbsd" for "https://github.com/nextbsd/": for display. */
