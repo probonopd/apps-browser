@@ -1,4 +1,7 @@
 {
+    ApplicationDescription = "A web browser using WebKit";
+    Authors = ("Joseph Maloney", "Simon Peter");
+    URL = "https://github.com/webkit-on-gnustep/apps-browser";
     /* Lets NSWorkspace (and so Workspace and every other application)
        open web links and HTML files with Browser; make_services collects
        these when Browser is installed. */
