@@ -25,6 +25,9 @@ static const NSTimeInterval kListMaxAge = 4 * 24 * 3600;
 /* Raised whenever FilterRules turns the same lists into different rules,
  * so that rules compiled by an older Browser are made again. */
 static const int kRulesVersion = 5;
+/* The longest rest after compiling one unit; the rest is as long as the
+   compiling took, so that preparing the rules uses at most half of a core. */
+static const NSTimeInterval kCompileRestMax = 20.0;
 
 static WebContentRuleListStore *sStore;
 static NSArray *sInForce;        /* WebContentRuleList: what every view has */
@@ -448,6 +451,8 @@ static void CBFinished(void)
         [self compile:pending into:done made:made result:result total:total];
     };
     make = ^{
+        NSDate *began = [NSDate date];
+
         CBSetStatus([NSString stringWithFormat:@"Preparing the rules\u2026 (%lu of %lu)",
                      (unsigned long)(total - [pending count]), (unsigned long)total]);
         [CBStore() compileContentRuleListForIdentifier:ident
@@ -459,7 +464,12 @@ static void CBFinished(void)
                 CBFinished();
                 return;
             }
-            next(list);
+            /* WebKit compiles on a thread of its own that this process cannot
+               give a lower priority; resting between the units keeps the
+               first start from holding a core for minutes, where the
+               desktop and the page need it. */
+            [self performSelector:@selector(run:) withObject:[[^{ next(list); } copy] autorelease]
+                       afterDelay:MIN(-[began timeIntervalSinceNow], kCompileRestMax)];
         }];
     };
     if ([[before objectForKey:ident] isEqual:signature]) {
@@ -475,6 +485,11 @@ static void CBFinished(void)
         return;
     }
     make();
+}
+
++ (void)run:(void (^)(void))block
+{
+    block();
 }
 
 + (void)converted:(NSDictionary *)result
