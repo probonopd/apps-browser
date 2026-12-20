@@ -205,8 +205,17 @@ int main(void)
              && !(t.c_lflag & ECHO), "raw 8N1");
 
         again = WSPortOpen(path, &o, collect, NULL, &errnum, error, sizeof error);
-        PASS(again == NULL && errnum == EBUSY, "a second open fails: the port is exclusive (%s)",
-             error);
+        if (geteuid() == 0) {
+            /* An exclusive port (TIOCEXCL) is refused to everyone but root,
+               who opens it again: a CI container runs as root. */
+            printf("  not checked: root can open an exclusive port again\n");
+            if (again) {
+                WSPortClose(again);
+            }
+        } else {
+            PASS(again == NULL && errnum == EBUSY, "a second open fails: the port is exclusive (%s)",
+                 error);
+        }
 
         PASS(write(master, "hello", 5) == 5 && waitFor(NULL, &receivedLength, 5)
              && memcmp(received, "hello", 5) == 0, "what the device sends arrives");
