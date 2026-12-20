@@ -79,7 +79,7 @@ SYSTEM_WEBKIT := $(firstword $(foreach d,USER LOCAL NETWORK SYSTEM,$(wildcard $(
 ifeq ($(SYSTEM_WEBKIT),)
 WEBKIT_STAGE = WebKitBundle/stage
 WEBKIT_LIBS = $(WEBKIT_STAGE)/System/Library/Libraries
-ADDITIONAL_INCLUDE_DIRS += -I$(WEBKIT_STAGE)/System/Library/Headers
+ADDITIONAL_INCLUDE_DIRS += -IWebKitBundle/Headers -I$(WEBKIT_STAGE)/System/Library/Headers
 ADDITIONAL_LIB_DIRS += -L$(WEBKIT_LIBS) -Wl,-rpath-link,$(WEBKIT_LIBS)
 # DT_RPATH rather than DT_RUNPATH: only DT_RPATH of the program is also
 # searched for the libraries that libWebKit and libWPEWebKit need.
