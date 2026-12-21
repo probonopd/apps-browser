@@ -398,7 +398,7 @@ static NSString *escapeHTML(NSString *s)
     if ([item action] == @selector(toggleFullScreen:)) {
         NSWindow *w = [[self _controller] window];
         [item setTitle:w && FSIsFullScreen(w) ? @"Exit Full Screen" : @"Enter Full Screen"];
-        return w != nil;
+        return FSCanFullScreen(w);
     }
     return YES;
 }

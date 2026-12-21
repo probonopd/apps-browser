@@ -9,5 +9,7 @@
  * window above the menu bar without its title bar. */
 #import <AppKit/AppKit.h>
 
+/* Whether the display server can put the window in full screen at all. */
+BOOL FSCanFullScreen(NSWindow *window);
 BOOL FSIsFullScreen(NSWindow *window);
 void FSSetFullScreen(NSWindow *window, BOOL on);

@@ -13,7 +13,15 @@
 static BOOL FSXWindow(NSWindow *window, Display **display, Window *xid)
 {
     GSDisplayServer *server = GSServerForWindow(window);
+    Class x11 = NSClassFromString(@"XGServer");
 
+    *display = NULL;
+    *xid = 0;
+    /* Only the X11 backend's device is an X Display: another display
+       server's is something else, and Xlib would crash on it. */
+    if (!x11 || ![server isKindOfClass:x11]) {
+        return NO;
+    }
     *display = (Display *)[server serverDevice];
     *xid = (Window)(uintptr_t)[server windowDevice:[window windowNumber]];
     return *display != NULL && *xid != 0;
@@ -41,6 +49,14 @@ static BOOL FSListHas(Display *display, Window xid, const char *list, const char
     return found;
 }
 
+BOOL FSCanFullScreen(NSWindow *window)
+{
+    Display *display = NULL;
+    Window xid = 0;
+
+    return window != nil && FSXWindow(window, &display, &xid);
+}
+
 /* Asked of the window manager each time, so a window it took out of full
    screen on its own is not taken for one still in it. */
 BOOL FSIsFullScreen(NSWindow *window)
@@ -58,6 +74,11 @@ void FSSetFullScreen(NSWindow *window, BOOL on)
     Window xid = 0;
     XEvent event;
 
+    /* No X11 window manager to ask: a page taking the screen still fills
+       the window, the window just stays as it is. */
+    if (!FSCanFullScreen(window)) {
+        return;
+    }
     if (!FSXWindow(window, &display, &xid)) {
         NSLog(@"Browser: no X window for %@", window);
         NSBeep();
