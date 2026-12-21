@@ -25,6 +25,8 @@ static const CGFloat kIconSize = 16.0;
 static const CGFloat kCaptureDot = 8.0;
 /* A pinned tab: its icon with padding on both sides. */
 static const CGFloat kPinnedWidth = 16.0 + 2 * 10.0;
+static const CGFloat kSeparatorWidth = 1.0;
+static const CGFloat kStripMargin = 4.0;
 
 @implementation TabStrip
 
@@ -60,9 +62,30 @@ static const CGFloat kPinnedWidth = 16.0 + 2 * 10.0;
     return YES;
 }
 
-- (NSImage *)part:(GSTabPart)part
+/* The theme's control color moved toward its text color by fraction:
+   mixed here, opaque, because a fill with alpha is not blended by every
+   backend. Follows the appearance, as both colors do. */
+static NSColor *TSMix(CGFloat fraction)
 {
-    return [[GSTheme theme] imageForTabPart:part type:kType];
+    NSString *rgb = NSCalibratedRGBColorSpace;
+    NSColor *base = [[NSColor controlColor] colorUsingColorSpaceName:rgb];
+    NSColor *text = [[NSColor controlTextColor] colorUsingColorSpaceName:rgb];
+
+    if (!base || !text) {
+        return [NSColor gridColor];
+    }
+    return [base blendedColorWithFraction:fraction ofColor:text];
+}
+
+/* Between two tabs, in the theme's text color so it shows in a light
+   appearance and a dark one alike. Left out beside the chosen tab, which
+   its own fill sets apart. */
+- (void)drawSeparatorAtX:(CGFloat)x
+{
+    NSRect b = [self bounds];
+
+    [TSMix(0.25) set];
+    NSRectFill(NSMakeRect(x, NSMinY(b) + 6, kSeparatorWidth, NSHeight(b) - 12));
 }
 
 /* Where tab i's label and button go: between its edge images. */
@@ -76,9 +99,11 @@ static const CGFloat kPinnedWidth = 16.0 + 2 * 10.0;
 {
     NSInteger count = [_tabView numberOfTabViewItems];
     NSInteger pinned = (NSInteger)[_controller pinnedTabCount];
-    CGFloat left = [[self part:GSTabSelectedLeft] size].width;
-    CGFloat junction = [[self part:GSTabUnSelectedJunction] size].width;
-    CGFloat right = [[self part:GSTabSelectedRight] size].width;
+    /* No edge images: GNUstep's classic ones are drawn for a light theme
+       and show as white marks on a dark one. A separator between tabs. */
+    CGFloat left = kStripMargin;
+    CGFloat junction = kSeparatorWidth;
+    CGFloat right = 0;
     CGFloat room = NSWidth([self bounds]) - left - right - junction * (count - 1)
                    - METRICS_BEVEL_BUTTON_WIDTH - pinned * kPinnedWidth;
     CGFloat width = floor(MIN(kMaxTabWidth, room / MAX(count - pinned, 1)));
@@ -257,18 +282,6 @@ static void drawSpeaker(NSRect r, BOOL muted)
     }
 }
 
-- (void)drawPart:(GSTabPart)part atX:(CGFloat)x
-{
-    NSImage *image = [self part:part];
-
-    [image drawInRect:NSMakeRect(x, 0, [image size].width, [image size].height)
-             fromRect:NSZeroRect
-            operation:NSCompositeSourceOver
-             fraction:1.0
-       respectFlipped:YES
-                hints:nil];
-}
-
 /* One tracking rect per X, made again when the tabs move. */
 - (void)updateCloseTracking
 {
@@ -321,26 +334,34 @@ static void drawSpeaker(NSRect r, BOOL muted)
     GSTheme *theme = [GSTheme theme];
     NSInteger i, count = [_tabView numberOfTabViewItems];
     NSTabViewItem *selected = [_tabView selectedTabViewItem];
-    CGFloat end = 0;
+    CGFloat end = kStripMargin;
 
     (void)dirty;
+    [theme drawTabFillInRect:NSMakeRect(0, 0, kStripMargin, NSHeight([self bounds]))
+                     forPart:GSTabBackgroundFill
+                        type:kType];
     for (i = 0; i < count; i++) {
         NSTabViewItem *item = [_tabView tabViewItemAtIndex:i];
         BOOL on = item == selected;
         BOOL previousOn = i > 0 && [_tabView tabViewItemAtIndex:i - 1] == selected;
         NSRect r = [self tabRect:i];
 
-        if (i == 0) {
-            [self drawPart:on ? GSTabSelectedLeft : GSTabUnSelectedLeft
-                       atX:NSMinX(r) - [[self part:GSTabSelectedLeft] size].width];
-        } else {
-            GSTabPart junction = on ? GSTabUnSelectedToSelectedJunction
-                               : previousOn ? GSTabSelectedToUnSelectedJunction
-                               : GSTabUnSelectedJunction;
-            [self drawPart:junction atX:NSMinX(r) - [[self part:junction] size].width];
+        if (i > 0) {
+            NSRect gap = NSMakeRect(NSMinX(r) - kSeparatorWidth, 0, kSeparatorWidth,
+                                    NSHeight([self bounds]));
+            [theme drawTabFillInRect:gap forPart:GSTabUnSelectedFill type:kType];
+            if (!on && !previousOn) {
+                [self drawSeparatorAtX:NSMinX(gap)];
+            }
         }
         [theme drawTabFillInRect:r forPart:on ? GSTabSelectedFill : GSTabUnSelectedFill
                             type:kType];
+        if (on) {
+            /* A theme may fill both kinds of tab alike: tint the chosen
+               one in its text color, which stands out in either appearance. */
+            [TSMix(0.12) set];
+            NSRectFill(NSInsetRect(r, 0, 3));
+        }
         if ([self isPinned:i]) {
             [self drawPinnedTab:(BrowserTab *)[item identifier] inRect:r];
         } else {
@@ -352,8 +373,7 @@ static void drawSpeaker(NSRect r, BOOL muted)
                           pressed:i == _pressedClose && _closeArmed];
         }
         if (i == count - 1) {
-            [self drawPart:on ? GSTabSelectedRight : GSTabUnSelectedRight atX:NSMaxX(r)];
-            end = NSMaxX(r) + [[self part:GSTabSelectedRight] size].width;
+            end = NSMaxX(r);
         }
     }
     if (end < NSMaxX([self bounds])) {
