@@ -1,0 +1,43 @@
+#!/usr/bin/env run_uitest
+# Browser: a page's alert(), confirm() and prompt() come up as sheets that
+# name who asks, and the page gets the answer. Each fixture page shows the
+# answer in its title, which is the window's title. Local pages only.
+#
+# Run with: run_uitest Tests/dialogs.uitest (Browser installed in SYSTEM)
+
+# Last time's windows would come back instead of a new one.
+shell "/System/Applications/Browser.app/Browser -RestoreSession NO >/dev/null 2>&1 &"
+wait 5s
+target application "Browser"
+wait until window "New Tab" timeout 30s
+
+# prompt(): the default text is offered, Return accepts it.
+select menu "File/Open Location…"
+# Typed in one go: run_uitest's type gives each piece 2 s and is slow.
+shell "sleep 0.3; xdotool type --delay 1 'file://${testdir}/Fixtures/prompt.html'"
+press key "Return"
+wait until textfield "Ada" timeout 15s
+assert text contains "This page says:"
+assert text contains "Your name?"
+press key "Return"
+wait until window "prompt:Ada" timeout 10s
+
+# confirm(): Escape is Cancel, so the page hears false.
+select menu "File/Open Location…"
+shell "sleep 0.3; xdotool type --delay 1 'file://${testdir}/Fixtures/confirm.html'"
+press key "Return"
+wait until text contains "Delete everything?" timeout 15s
+press key "Escape"
+wait until window "confirm:false" timeout 10s
+
+# alert(): the page waits until it is dismissed.
+select menu "File/Open Location…"
+shell "sleep 0.3; xdotool type --delay 1 'file://${testdir}/Fixtures/alert.html'"
+press key "Return"
+wait until text contains "Hello from the page" timeout 15s
+assert not exists window "alert:done"
+press key "Return"
+wait until window "alert:done" timeout 10s
+
+select menu "Browser/Quit Browser"
+wait until not exists application "Browser" timeout 15s

@@ -3,6 +3,8 @@
  * SPDX-License-Identifier: MIT
  */
 
+#import "SheetControls.h"
+#import "AppearanceMetrics.h"
 #import <AppKit/AppKit.h>
 #import "Bookmarks.h"
 #import "BookmarksHistory.h"
@@ -380,6 +382,51 @@ static NSString *attribute(NSString *tag, NSString *name)
     return decodeEntities([tag substringWithRange:NSMakeRange(start, end - start)]);
 }
 
+static NSString *escapedForHTML(NSString *s)
+{
+    s = [s stringByReplacingOccurrencesOfString:@"&" withString:@"&amp;"];
+    s = [s stringByReplacingOccurrencesOfString:@"<" withString:@"&lt;"];
+    s = [s stringByReplacingOccurrencesOfString:@">" withString:@"&gt;"];
+    return [s stringByReplacingOccurrencesOfString:@"\"" withString:@"&quot;"];
+}
+
+static void appendFolder(NSMutableString *out, NSDictionary *folder, NSUInteger depth)
+{
+    NSString *pad = [@"" stringByPaddingToLength:depth * 4 withString:@" " startingAtIndex:0];
+
+    [out appendFormat:@"%@<DL><p>\n", pad];
+    for (NSDictionary *item in [folder objectForKey:BHChildren]) {
+        if (BHIsFolder(item)) {
+            [out appendFormat:@"%@    <DT><H3>%@</H3>\n", pad,
+                              escapedForHTML([item objectForKey:BHTitle] ?: @"")];
+            appendFolder(out, item, depth + 1);
+        } else {
+            [out appendFormat:@"%@    <DT><A HREF=\"%@\">%@</A>\n", pad,
+                              escapedForHTML([item objectForKey:BHURL] ?: @""),
+                              escapedForHTML([item objectForKey:BHTitle] ?: @"")];
+        }
+    }
+    [out appendFormat:@"%@</DL><p>\n", pad];
+}
+
+- (BOOL)exportHTMLFile:(NSString *)path error:(NSString **)why
+{
+    NSMutableString *out = [NSMutableString stringWithString:
+        @"<!DOCTYPE NETSCAPE-Bookmark-file-1>\n"
+         "<META HTTP-EQUIV=\"Content-Type\" CONTENT=\"text/html; charset=UTF-8\">\n"
+         "<TITLE>Bookmarks</TITLE>\n<H1>Bookmarks</H1>\n"];
+    NSError *error = nil;
+
+    appendFolder(out, [self menu], 0);
+    if (![out writeToFile:path atomically:YES encoding:NSUTF8StringEncoding error:&error]) {
+        if (why) {
+            *why = [error localizedDescription] ?: @"The file could not be written.";
+        }
+        return NO;
+    }
+    return YES;
+}
+
 - (NSUInteger)importHTMLFile:(NSString *)path folderTitle:(NSString **)folderTitle
                        error:(NSString **)why
 {
@@ -468,21 +515,13 @@ static NSString *attribute(NSString *tag, NSString *name)
 
 /* ---- Add Bookmark… ---- */
 
-#define ABWidth 440.0
-#define ABMargin 24.0		/* METRICS_CONTENT_SIDE_MARGIN */
-#define ABBottom 20.0		/* METRICS_CONTENT_BOTTOM_MARGIN */
-#define ABLabelW 60.0
-#define ABFieldH 22.0		/* METRICS_TEXT_INPUT_FIELD_HEIGHT */
-#define ABButtonW 100.0		/* METRICS_BUTTON_MIN_WIDTH */
-#define ABButtonH 20.0		/* METRICS_BUTTON_HEIGHT */
-#define ABGap 12.0		/* METRICS_BUTTON_HORIZ_INTERSPACE */
+#define ABWidth METRICS_ALERT_MIN_WIDTH
 
-static NSTextField *label(NSString *s, NSRect f)
+/* A one-line label sized to its text, so a translated label is not cut. */
+static NSTextField *rowLabel(NSString *s)
 {
-    NSTextField *t = [[[NSTextField alloc] initWithFrame:f] autorelease];
-    [t setEditable:NO]; [t setBordered:NO]; [t setBezeled:NO];
-    [t setDrawsBackground:NO]; [t setSelectable:NO];
-    [t setStringValue:s];
+    NSTextField *t = SCLabel(s, 400, METRICS_FONT_SYSTEM_REGULAR_13);
+    [t sizeToFit];
     return t;
 }
 
@@ -499,33 +538,47 @@ static void runAddBookmarkPanel(NSString *title, NSString *url, NSWindow *parent
 {
     BHBookmarks *store = [BHBookmarks sharedBookmarks];
     NSArray *folders = [store allFolders];
-    CGFloat h = ABMargin + 20 + 6 + 16 + 14 + ABFieldH + 10 + 26 + 20 + ABButtonH + ABBottom;
+    CGFloat m = METRICS_CONTENT_SIDE_MARGIN, inner = ABWidth - 2 * m;
+    NSTextField *head = SCLabel(@"Add this page to your bookmarks:", inner,
+                                METRICS_FONT_SYSTEM_REGULAR_13);
+    NSTextField *site = SCLabel(BHShortURL(url), inner, METRICS_FONT_SYSTEM_REGULAR_11);
+    NSTextField *nameLabel = rowLabel(@"Name:"), *folderLabel = rowLabel(@"Folder:");
+    /* The labels' column is as wide as the widest of them. */
+    CGFloat labelW = MAX(NSWidth([nameLabel frame]), NSWidth([folderLabel frame]));
+    CGFloat fieldX = m + labelW + METRICS_SPACE_8, fieldW = ABWidth - m - fieldX;
+    CGFloat h = METRICS_CONTENT_TOP_MARGIN + NSHeight([head frame]) + METRICS_SPACE_8
+              + NSHeight([site frame]) + METRICS_SPACE_16 + METRICS_TEXT_INPUT_FIELD_HEIGHT
+              + METRICS_SPACE_8 + METRICS_TEXT_INPUT_FIELD_HEIGHT + METRICS_SPACE_20
+              + METRICS_BUTTON_HEIGHT + METRICS_CONTENT_BOTTOM_MARGIN;
     NSPanel *panel = [[NSPanel alloc] initWithContentRect:NSMakeRect(0, 0, ABWidth, h)
                                                 styleMask:NSTitledWindowMask
                                                   backing:NSBackingStoreBuffered
                                                     defer:NO];
     NSView *cv = [panel contentView];
-    CGFloat y = h - ABMargin - 20, fieldX = ABMargin + ABLabelW + 8;
-    NSTextField *head, *site, *name;
+    CGFloat y = h - METRICS_CONTENT_TOP_MARGIN - NSHeight([head frame]);
+    NSTextField *name;
     NSPopUpButton *folder;
     NSButton *add, *cancel;
     NSInteger answer, i, n = [folders count];
     static NSDictionary *lastFolder = nil;
 
-    head = label(@"Add this page to your bookmarks:", NSMakeRect(ABMargin, y, ABWidth - 2 * ABMargin, 20));
-    y -= 6 + 16;
-    site = label(BHShortURL(url), NSMakeRect(ABMargin, y, ABWidth - 2 * ABMargin, 16));
-    [site setFont:[NSFont systemFontOfSize:11.0]];
+    [head setFrameOrigin:NSMakePoint(m, y)];
+    y -= METRICS_SPACE_8 + NSHeight([site frame]);
+    [site setFrameOrigin:NSMakePoint(m, y)];
     [site setTextColor:[NSColor disabledControlTextColor]];
-    y -= 14 + ABFieldH;
-    [cv addSubview:label(@"Name:", NSMakeRect(ABMargin, y, ABLabelW, ABFieldH))];
+    y -= METRICS_SPACE_16 + METRICS_TEXT_INPUT_FIELD_HEIGHT;
+    [nameLabel setFrameOrigin:NSMakePoint(m + labelW - NSWidth([nameLabel frame]),
+        y + floor((METRICS_TEXT_INPUT_FIELD_HEIGHT - NSHeight([nameLabel frame])) / 2))];
+    [cv addSubview:nameLabel];
     name = [[[NSTextField alloc] initWithFrame:
-        NSMakeRect(fieldX, y, ABWidth - ABMargin - fieldX, ABFieldH)] autorelease];
+        NSMakeRect(fieldX, y, fieldW, METRICS_TEXT_INPUT_FIELD_HEIGHT)] autorelease];
     [name setStringValue:[title length] ? title : BHShortURL(url)];
-    y -= 10 + 26;
-    [cv addSubview:label(@"Folder:", NSMakeRect(ABMargin, y + 2, ABLabelW, ABFieldH))];
+    y -= METRICS_SPACE_8 + METRICS_TEXT_INPUT_FIELD_HEIGHT;
+    [folderLabel setFrameOrigin:NSMakePoint(m + labelW - NSWidth([folderLabel frame]),
+        y + floor((METRICS_TEXT_INPUT_FIELD_HEIGHT - NSHeight([folderLabel frame])) / 2))];
+    [cv addSubview:folderLabel];
     folder = [[[NSPopUpButton alloc] initWithFrame:
-        NSMakeRect(fieldX, y, 240, 26) pullsDown:NO] autorelease];
+        NSMakeRect(fieldX, y, fieldW, METRICS_TEXT_INPUT_FIELD_HEIGHT) pullsDown:NO] autorelease];
     for (i = 0; i < n; i++) {
         [folder addItemWithTitle:[NSString stringWithFormat:@"%ld", (long)i]];
         [[folder lastItem] setTitle:indented([folders objectAtIndex:i])];
@@ -539,16 +592,13 @@ static void runAddBookmarkPanel(NSString *title, NSString *url, NSWindow *parent
                 [folder selectItemAtIndex:i];
     }
 
-    add = [[[NSButton alloc] initWithFrame:
-        NSMakeRect(ABWidth - ABMargin - ABButtonW, ABBottom, ABButtonW, ABButtonH)] autorelease];
-    cancel = [[[NSButton alloc] initWithFrame:
-        NSMakeRect(ABWidth - ABMargin - 2 * ABButtonW - ABGap, ABBottom, ABButtonW, ABButtonH)] autorelease];
-    [add setTitle:@"Add"];
+    add = SCButton(@"Add", NSApp, @selector(stopModal));
+    [add setFrameOrigin:NSMakePoint(ABWidth - m - NSWidth([add frame]), METRICS_CONTENT_BOTTOM_MARGIN)];
     [add setKeyEquivalent:@"\r"];
-    [add setTarget:NSApp]; [add setAction:@selector(stopModal)];
-    [cancel setTitle:@"Cancel"];
+    cancel = SCButton(@"Cancel", NSApp, @selector(abortModal));
+    [cancel setFrameOrigin:NSMakePoint(NSMinX([add frame]) - METRICS_BUTTON_HORIZ_INTERSPACE
+                                       - NSWidth([cancel frame]), METRICS_CONTENT_BOTTOM_MARGIN)];
     [cancel setKeyEquivalent:@"\033"];
-    [cancel setTarget:NSApp]; [cancel setAction:@selector(abortModal)];
 
     [panel setTitle:@"Add Bookmark"];
     [cv addSubview:head]; [cv addSubview:site]; [cv addSubview:name];
@@ -608,6 +658,25 @@ void BHAddBookmarkTitled(NSString *title, NSString *url, NSWindow *parent)
 
 /* ---- Import Bookmarks… ---- */
 
+void BHRunExportPanel(void)
+{
+    NSSavePanel *sp = [NSSavePanel savePanel];
+    NSString *why = nil;
+
+    [sp setTitle:@"Export Bookmarks"];
+    [sp setRequiredFileType:@"html"];
+    /* Without a folder the panel starts in the app's own, which is not
+       writable. */
+    if ([sp runModalForDirectory:[NSSearchPathForDirectoriesInDomains(NSDocumentDirectory,
+                                      NSUserDomainMask, YES) objectAtIndex:0]
+                            file:@"Bookmarks.html"] != NSOKButton) {
+        return;
+    }
+    if (![[BHBookmarks sharedBookmarks] exportHTMLFile:[sp filename] error:&why]) {
+        NSRunAlertPanel(@"The bookmarks couldn't be exported.", @"%@", @"OK", nil, nil, why);
+    }
+}
+
 void BHRunImportPanel(void)
 {
     NSOpenPanel *op = [NSOpenPanel openPanel];
@@ -617,7 +686,12 @@ void BHRunImportPanel(void)
     [op setTitle:@"Import Bookmarks"];
     [op setCanChooseDirectories:NO];
     [op setAllowsMultipleSelection:NO];
-    if ([op runModalForTypes:[NSArray arrayWithObjects:@"html", @"htm", @"HTML", @"HTM", nil]]
+    /* Where another browser's exported file usually is; without a folder
+       the panel would start in the app's own. */
+    if ([op runModalForDirectory:[NSSearchPathForDirectoriesInDomains(NSDownloadsDirectory,
+                                      NSUserDomainMask, YES) objectAtIndex:0]
+                            file:nil
+                           types:[NSArray arrayWithObjects:@"html", @"htm", @"HTML", @"HTM", nil]]
             != NSOKButton)
         return;
     path = [[op filenames] lastObject];

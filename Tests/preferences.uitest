@@ -1,0 +1,56 @@
+#!/usr/bin/env run_uitest
+# Browser: Preferences, with the home page, the search engine, last
+# time's windows and the privacy protections.
+#
+# Run with: run_uitest Tests/preferences.uitest (Browser installed in SYSTEM)
+
+# Last time's windows would come back instead of a new one.
+# The defaults are checked: the user's own settings wait aside.
+shell "${testdir}/Fixtures/defaults-state.sh save PreventCrossSiteTracking RemoveTrackingCodes KeepAutoplayQuiet BlockThirdPartyCookies SendDoNotTrack BlockContent SkipVideoSegments SkipVideoSegmentCategories"
+shell "/System/Applications/Browser.app/Browser -RestoreSession NO >/dev/null 2>&1 &"
+wait 5s
+target application "Browser"
+wait until window "New Tab" timeout 30s
+
+assert menu item "Browser/Preferences…" shortcut "Cmd+,"
+select menu "Browser/Preferences…" and wait until window "Preferences" timeout 10s
+assert button "Set to Current Page" in window "Preferences"
+assert popup "DuckDuckGo" in window "Preferences"
+
+# On without the user doing anything.
+select tab "Privacy"
+wait until checkbox "Prevent cross-site tracking" timeout 5s
+assert checkbox "Prevent cross-site tracking" checked
+assert checkbox "Block cookies from other sites" checked
+assert checkbox "Ask websites not to track me" checked
+assert checkbox "Remove tracking codes from addresses" checked
+assert checkbox "Keep videos quiet until I play them" checked
+assert button "Cookies and Website Data…" in window "Preferences"
+select tab "Content"
+wait until checkbox "Block ads, trackers and malware" timeout 5s
+assert checkbox "Block ads, trackers and malware" checked
+assert button "Filter Lists…" in window "Preferences"
+assert checkbox "Skip sponsors in YouTube videos" checked
+click button "Choose What to Skip…" in window "Preferences"
+wait until window "Skipping in Videos" timeout 10s
+assert checkbox "Sponsors" checked
+click button "Done" in window "Skipping in Videos"
+wait until not exists window "Skipping in Videos" timeout 5s
+select tab "General"
+wait until popup "DuckDuckGo" timeout 5s
+
+# Choose the next engine: press on the pop-up, drag one item down (its
+# menu puts the chosen item over the button), release. Keys and separate
+# clicks do not choose in an open pop-up menu here.
+hover popup "DuckDuckGo" in window "Preferences"
+shell "xdotool mousedown 1 sleep 0.6 mousemove_relative 0 12 sleep 0.2 mousemove_relative 0 10 sleep 0.4 mouseup 1"
+wait until popup "Startpage" in window "Preferences" timeout 5s
+
+# And back, so the test leaves the default as it was.
+hover popup "Startpage" in window "Preferences"
+shell "xdotool mousedown 1 sleep 0.6 mousemove_relative -- 0 -12 sleep 0.2 mousemove_relative -- 0 -10 sleep 0.4 mouseup 1"
+wait until popup "DuckDuckGo" in window "Preferences" timeout 5s
+
+select menu "Browser/Quit Browser"
+wait until not exists application "Browser" timeout 15s
+shell "${testdir}/Fixtures/defaults-state.sh restore"

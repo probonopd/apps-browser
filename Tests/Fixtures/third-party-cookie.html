@@ -1,0 +1,20 @@
+<!DOCTYPE html>
+<html>
+<head><title>Cookies</title></head>
+<body>
+<script>
+/* The same file is the page (from 127.0.0.1) and its frame (from
+   localhost, another site): the frame tries to keep a cookie and tells
+   the page whether it could. */
+if (window.top !== window) {
+    document.cookie = 'thirdparty=1; path=/';
+    parent.postMessage(document.cookie.indexOf('thirdparty=1') >= 0 ? 'stored' : 'blocked', '*');
+} else {
+    addEventListener('message', (e) => { document.title = 'third-party cookie ' + e.data; });
+    const f = document.createElement('iframe');
+    f.src = 'http://localhost:' + location.port + '/frame';
+    document.body.appendChild(f);
+}
+</script>
+</body>
+</html>

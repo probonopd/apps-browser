@@ -42,17 +42,11 @@ static void setZoomFor(NSString *site, double z)
     [ud setObject:all forKey:@"PageZoom"];
 }
 
-/* 1.0 takes away only a zoom Browser set, leaving a page's own alone.
- * Before the page has its root element, wait for it. */
+/* WebKit's own page zoom: the page is laid out again in fewer CSS
+ * pixels, as in other browsers, rather than scaled as a picture. */
 static void setPageZoom(WebView *w, double z)
 {
-    NSString *script = [NSString stringWithFormat:
-        @"(function(z){function a(){var d=document.documentElement;if(!d)return;"
-         "if(z===1){if(window.__nbZoom){d.style.zoom='';window.__nbZoom=0;}return;}"
-         "d.style.zoom=String(z);window.__nbZoom=z;}"
-         "a();if(document.readyState==='loading')"
-         "document.addEventListener('DOMContentLoaded',a);})(%g)", z];
-    [w evaluateJavaScript:script completionHandler:nil];
+    [w setPageZoom:z];
 }
 
 void PZApplyZoom(WebView *w)
@@ -79,7 +73,7 @@ void PZApplyZoom(WebView *w)
 
     setZoomFor(site, z);
     setPageZoom(w, z);
-    [[self statusField] setStringValue:
+    [[self statusBar] setText:
         [NSString stringWithFormat:@"Zoom %d%%", (int)(z * 100 + 0.5)]];
 }
 

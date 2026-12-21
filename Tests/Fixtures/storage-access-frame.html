@@ -1,0 +1,19 @@
+<!DOCTYPE html>
+<html><head><meta charset="utf-8"><title>Frame site</title></head>
+<body style="margin:0">
+<!-- Asks for its storage when clicked, and tells the page it is in. -->
+<button id="ask" style="width:100vw;height:100vh;font-size:20px">Ask for storage access</button>
+<script>
+document.getElementById("ask").onclick = function () {
+    if (window.parent === window) {
+        document.title = "Frame site visited";
+        return;
+    }
+    document.requestStorageAccess().then(function () {
+        window.parent.postMessage("granted", "*");
+    }, function () {
+        window.parent.postMessage("denied", "*");
+    });
+};
+</script>
+</body></html>

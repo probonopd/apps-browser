@@ -1,0 +1,46 @@
+#!/usr/bin/env run_uitest
+# Browser: the windows and tabs from last time come back at launch, the
+# selected tab loaded, the others when first shown.
+#
+# Run with: run_uitest Tests/session.uitest (Browser installed in SYSTEM)
+
+# Coming back is the default; the user's own setting waits aside.
+shell "${testdir}/Fixtures/defaults-state.sh save RestoreSession"
+shell "/System/Applications/Browser.app/Browser -RestoreSession NO >/dev/null 2>&1 &"
+wait 5s
+target application "Browser"
+wait until window "New Tab" timeout 30s
+select menu "Browser/Quit Browser"
+wait until not exists application "Browser" timeout 15s
+
+# Two pages in two tabs, the second one showing.
+launch application "Browser"
+wait until window "New Tab" timeout 30s
+select menu "File/Open Location…"
+# Typed in one go: run_uitest's type gives each piece 2 s and is slow.
+shell "sleep 0.3; xdotool type --delay 1 'file://${testdir}/Fixtures/session-one.html'"
+press key "Return"
+wait until window "Session One" timeout 15s
+select menu "File/New Tab"
+wait until window "New Tab" timeout 10s
+select menu "File/Open Location…"
+shell "sleep 0.3; xdotool type --delay 1 'file://${testdir}/Fixtures/session-two.html'"
+press key "Return"
+wait until window "Session Two" timeout 15s
+select menu "Browser/Quit Browser"
+wait until not exists application "Browser" timeout 15s
+
+# Both come back, the second one showing; the first loads when shown.
+launch application "Browser"
+wait until window "Session Two" timeout 30s
+select menu "File/Close Tab"
+wait until window "Session One" timeout 15s
+
+# Leave nothing to restore for the next test.
+select menu "File/Open Location…"
+shell "sleep 0.3; xdotool type --delay 1 'about:blank'"
+press key "Return"
+wait 2s
+select menu "Browser/Quit Browser"
+wait until not exists application "Browser" timeout 15s
+shell "${testdir}/Fixtures/defaults-state.sh restore"

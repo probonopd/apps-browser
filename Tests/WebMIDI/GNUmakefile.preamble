@@ -1,0 +1,18 @@
+ADDITIONAL_OBJCFLAGS += -Wall
+
+# The backends' libraries, as for Browser itself (GNUmakefile).
+WEBMIDI_OS := $(shell uname -s)
+ifeq ($(WEBMIDI_OS),Linux)
+t_WebMIDIPorts_TOOL_LIBS += -lasound -lpthread
+endif
+ifeq ($(WEBMIDI_OS),OpenBSD)
+t_WebMIDIPorts_TOOL_LIBS += -lsndio -lpthread
+endif
+ifneq ($(filter FreeBSD NextBSD DragonFly,$(WEBMIDI_OS)),)
+ifeq ($(shell pkg-config --exists alsa && echo yes),yes)
+ADDITIONAL_CFLAGS += -DWM_HAVE_ALSA=1 $(shell pkg-config --cflags alsa)
+ADDITIONAL_OBJCFLAGS += -DWM_HAVE_ALSA=1 $(shell pkg-config --cflags alsa)
+t_WebMIDIPorts_TOOL_LIBS += $(shell pkg-config --libs alsa)
+endif
+t_WebMIDIPorts_TOOL_LIBS += -lpthread
+endif

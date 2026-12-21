@@ -1,0 +1,25 @@
+#!/usr/bin/env run_uitest
+# Browser: View > Zoom In zooms the page itself (it lays out in fewer CSS
+# pixels, as in other browsers), not just its picture.
+#
+# Run with: run_uitest Tests/zoom.uitest (Browser installed in SYSTEM)
+
+shell "${testdir}/Fixtures/serve.sh ${testdir}/Fixtures/zoom.html 8779 >/dev/null 2>&1 &"
+# The zoom is remembered per site: the user's own waits aside.
+shell "${testdir}/Fixtures/defaults-state.sh save PageZoom"
+shell "/System/Applications/Browser.app/Browser -RestoreSession NO >/dev/null 2>&1 &"
+wait 5s
+target application "Browser"
+wait until window "New Tab" timeout 30s
+
+select menu "File/Open Location…"
+shell "sleep 0.3; xdotool type --delay 1 'http://127.0.0.1:8779/'"
+press key "Return"
+wait until window "Zoom" timeout 20s
+select menu "View/Zoom In"
+wait until window "zoomed" timeout 10s
+
+select menu "Browser/Quit Browser"
+wait until not exists application "Browser" timeout 20s
+shell "pkill -f Fixtures/serve"
+shell "${testdir}/Fixtures/defaults-state.sh restore"

@@ -1,0 +1,340 @@
+<!DOCTYPE html>
+<!--
+  Copyright (c) 2026 Simon Peter
+
+  SPDX-License-Identifier: BSD-2-Clause
+
+  Browser's page for trying Web Serial by hand (View > Developer > Web
+  Serial Test Page): chooses and opens a port, shows what comes in as text
+  or hex, sends lines or bytes, and sets the modem lines.
+-->
+<html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Web Serial Test</title>
+<style>
+:root { --fg:#222; --bg:#fafafa; --box:#fff; --line:#ccc; --dim:#777; --in:#06c; --out:#a40; --bad:#c00; }
+@media (prefers-color-scheme: dark) {
+  :root { --fg:#ddd; --bg:#1e1e1e; --box:#2a2a2a; --line:#444; --dim:#999; --in:#6af; --out:#e94; --bad:#f66; }
+}
+* { box-sizing:border-box; }
+body { font:13px/1.4 sans-serif; color:var(--fg); background:var(--bg); margin:0; padding:16px; }
+h1 { font-size:18px; margin:0 0 12px; }
+h2 { font-size:13px; text-transform:uppercase; letter-spacing:.05em; color:var(--dim); margin:0 0 8px; }
+section { background:var(--box); border:1px solid var(--line); border-radius:6px; padding:12px; margin-bottom:12px; }
+.row { display:flex; flex-wrap:wrap; gap:8px; align-items:center; margin-bottom:8px; }
+.row:last-child { margin-bottom:0; }
+label { display:inline-flex; gap:4px; align-items:center; }
+input[type=number] { width:6em; }
+input[type=text] { flex:1; min-width:12em; font-family:monospace; }
+button { padding:3px 10px; }
+#status { font-weight:bold; }
+.bad { color:var(--bad); }
+.note { color:var(--dim); }
+#ports button { margin-right:6px; }
+.lamp { display:inline-block; width:9px; height:9px; border-radius:50%; background:var(--line); margin-right:3px; }
+.lamp.on { background:#3a3; }
+#terminal { font:12px/1.35 monospace; height:300px; overflow:auto; white-space:pre-wrap; word-break:break-all;
+            border:1px solid var(--line); padding:6px; background:var(--bg); }
+.in { color:var(--in); } .out { color:var(--out); } .ev { color:var(--dim); }
+</style></head>
+<body>
+<h1>Web Serial Test</h1>
+
+<section>
+  <h2>Port</h2>
+  <div class="row">
+    <button id="request">Choose Port&hellip;</button>
+    <label>only USB vendor (hex) <input type="text" id="vendor" style="flex:0;min-width:5em;width:5em" placeholder="any"></label>
+    <span id="status">No port.</span>
+  </div>
+  <div class="row"><span class="note">Allowed before:</span> <span id="ports" class="note">none</span></div>
+</section>
+
+<section>
+  <h2>Settings</h2>
+  <div class="row">
+    <label>Baud <select id="baud">
+      <option>300</option><option>1200</option><option>2400</option><option>4800</option>
+      <option>9600</option><option>19200</option><option>31250</option><option>38400</option>
+      <option>57600</option><option selected>115200</option><option>230400</option>
+      <option>460800</option><option>921600</option><option value="other">other&hellip;</option>
+    </select></label>
+    <input type="number" id="baudOther" min="1" placeholder="baud" hidden>
+    <label>Data <select id="dataBits"><option>8</option><option>7</option></select></label>
+    <label>Parity <select id="parity"><option>none</option><option>even</option><option>odd</option></select></label>
+    <label>Stop <select id="stopBits"><option>1</option><option>2</option></select></label>
+    <label>Flow <select id="flow"><option>none</option><option>hardware</option></select></label>
+    <label>Buffer <input type="number" id="bufferSize" min="1" value="255"></label>
+  </div>
+  <div class="row">
+    <button id="open" disabled>Open</button>
+    <button id="close" disabled>Close</button>
+    <button id="forget" disabled>Forget Port</button>
+  </div>
+  <div class="row">
+    <label><input type="checkbox" id="dtr" checked disabled> DTR</label>
+    <label><input type="checkbox" id="rts" checked disabled> RTS</label>
+    <button id="break" disabled>Send Break</button>
+    <button id="readSignals" disabled>Read Lines</button>
+    <span id="signals" class="note"></span>
+  </div>
+</section>
+
+<section>
+  <h2>Terminal</h2>
+  <div class="row">
+    <label><input type="radio" name="view" value="text" checked> text</label>
+    <label><input type="radio" name="view" value="hex"> hex</label>
+    <label><input type="checkbox" id="echo" checked> show what is sent</label>
+    <label><input type="checkbox" id="follow" checked> follow</label>
+    <button id="clear">Clear</button>
+    <span class="note" id="counts">in 0 B &middot; out 0 B</span>
+  </div>
+  <div id="terminal"></div>
+  <div class="row" style="margin-top:8px">
+    <input type="text" id="send" placeholder="text, or hex bytes such as 48 69 0A" disabled>
+    <label>as <select id="sendAs"><option value="text">text</option><option value="hex">hex</option></select></label>
+    <label>end <select id="ending"><option value="">none</option><option value="\n" selected>LF</option>
+      <option value="\r">CR</option><option value="\r\n">CR LF</option></select></label>
+    <button id="sendButton" disabled>Send</button>
+  </div>
+</section>
+
+<script>
+'use strict';
+var $ = function (id) { return document.getElementById(id); };
+var port = null, reader = null, bytesIn = 0, bytesOut = 0, lastKind = '';
+var decoder = new TextDecoder();
+
+function hex(bytes) {
+    return Array.prototype.map.call(bytes, function (b) { return (b < 16 ? '0' : '') + b.toString(16).toUpperCase(); }).join(' ');
+}
+
+function view() { return document.querySelector('input[name=view]:checked').value; }
+
+/* Text runs on in one span per direction; each change of direction or an
+   event starts a new one, so in and out stay apart in color. */
+function show(kind, text) {
+    var t = $('terminal'), span = t.lastChild;
+    if (kind === 'ev' || kind !== lastKind || !span) {
+        span = document.createElement('span');
+        span.className = kind;
+        if (kind === 'ev' && t.lastChild && !/\n$/.test(t.lastChild.textContent)) {
+            text = '\n' + text;
+        }
+        t.appendChild(span);
+    }
+    span.textContent += text;
+    lastKind = kind;
+    while (t.childNodes.length > 3000) {
+        t.removeChild(t.firstChild);
+    }
+    if ($('follow').checked) {
+        t.scrollTop = t.scrollHeight;
+    }
+    $('counts').textContent = 'in ' + bytesIn + ' B · out ' + bytesOut + ' B';
+}
+
+function event(text) { show('ev', '[' + text + ']\n'); }
+
+function bytesShown(bytes) { return view() === 'hex' ? hex(bytes) + ' ' : decoder.decode(bytes, { stream: true }); }
+
+function setOpen(open) {
+    ['close', 'dtr', 'rts', 'break', 'readSignals', 'send', 'sendButton'].forEach(function (id) { $(id).disabled = !open; });
+    $('open').disabled = open || !port;
+    $('forget').disabled = !port;
+}
+
+function describe(p) {
+    var i = p.getInfo();
+    return i.usbVendorId !== undefined
+        ? 'USB ' + i.usbVendorId.toString(16).padStart(4, '0') + ':' + i.usbProductId.toString(16).padStart(4, '0')
+        : 'port without USB ids';
+}
+
+function choose(p) {
+    port = p;
+    $('status').textContent = 'Chosen: ' + describe(p) + '.';
+    $('status').className = '';
+    setOpen(false);
+}
+
+function listGranted() {
+    navigator.serial.getPorts().then(function (list) {
+        $('ports').innerHTML = '';
+        if (!list.length) {
+            $('ports').textContent = 'none';
+            return;
+        }
+        list.forEach(function (p) {
+            var b = document.createElement('button');
+            b.textContent = describe(p);
+            b.onclick = function () { choose(p); };
+            $('ports').appendChild(b);
+        });
+    });
+}
+
+$('request').onclick = function () {
+    var vendor = parseInt($('vendor').value, 16);
+    var filters = isNaN(vendor) ? [] : [{ usbVendorId: vendor }];
+    navigator.serial.requestPort({ filters: filters }).then(function (p) {
+        choose(p);
+        listGranted();
+    }, function (e) {
+        $('status').textContent = e.name + ': ' + e.message;
+        $('status').className = 'bad';
+    });
+};
+
+$('baud').onchange = function () { $('baudOther').hidden = $('baud').value !== 'other'; };
+
+async function readLoop() {
+    while (port && port.readable) {
+        reader = port.readable.getReader();
+        try {
+            for (;;) {
+                var r = await reader.read();
+                if (r.done) {
+                    break;
+                }
+                bytesIn += r.value.length;
+                show('in', bytesShown(r.value));
+            }
+        } catch (e) {
+            event('read stopped: ' + e.name + ': ' + e.message);
+            if (e.name !== 'BufferOverrunError' && e.name !== 'BreakError'
+                && e.name !== 'FramingError' && e.name !== 'ParityError') {
+                break;
+            }
+        } finally {
+            reader.releaseLock();
+            reader = null;
+        }
+    }
+}
+
+$('open').onclick = async function () {
+    var baud = $('baud').value === 'other' ? +$('baudOther').value : +$('baud').value;
+    var options = { baudRate: baud, dataBits: +$('dataBits').value, stopBits: +$('stopBits').value,
+                    parity: $('parity').value, flowControl: $('flow').value, bufferSize: +$('bufferSize').value };
+    try {
+        event('opening at ' + baud + ' baud');
+        await port.open(options);
+        $('status').textContent = 'Open: ' + describe(port) + ', ' + baud + ' baud.';
+        $('status').className = '';
+        setOpen(true);
+        readLoop();
+    } catch (e) {
+        event('open failed: ' + e.name + ': ' + e.message);
+        $('status').textContent = e.name + ': ' + e.message;
+        $('status').className = 'bad';
+    }
+};
+
+async function closePort() {
+    if (reader) {
+        await reader.cancel().catch(function () {});
+    }
+    await port.close();
+}
+
+$('close').onclick = async function () {
+    try {
+        await closePort();
+        event('closed');
+        $('status').textContent = 'Closed.';
+    } catch (e) {
+        event('close failed: ' + e.name + ': ' + e.message);
+    }
+    setOpen(false);
+};
+
+$('forget').onclick = async function () {
+    try {
+        if (port.readable) {
+            await closePort();
+        }
+        await port.forget();
+        event('forgotten');
+    } catch (e) {
+        event('forget failed: ' + e.name + ': ' + e.message);
+    }
+    port = null;
+    $('status').textContent = 'No port.';
+    setOpen(false);
+    listGranted();
+};
+
+function setSignals(signals) {
+    port.setSignals(signals).then(function () {
+        event('set ' + JSON.stringify(signals));
+    }, function (e) {
+        event('set lines failed: ' + e.name + ': ' + e.message);
+    });
+}
+$('dtr').onchange = function () { setSignals({ dataTerminalReady: $('dtr').checked }); };
+$('rts').onchange = function () { setSignals({ requestToSend: $('rts').checked }); };
+$('break').onclick = function () {
+    setSignals({ break: true });
+    setTimeout(function () { setSignals({ break: false }); }, 250);
+};
+$('readSignals').onclick = function () {
+    port.getSignals().then(function (s) {
+        $('signals').innerHTML = '';
+        [['CTS', s.clearToSend], ['DSR', s.dataSetReady], ['DCD', s.dataCarrierDetect], ['RI', s.ringIndicator]]
+            .forEach(function (l) {
+                var span = document.createElement('span');
+                span.innerHTML = '<span class="lamp' + (l[1] ? ' on' : '') + '"></span>' + l[0] + ' ';
+                $('signals').appendChild(span);
+            });
+    }, function (e) {
+        $('signals').textContent = e.name + ': ' + e.message;
+    });
+};
+
+$('sendButton').onclick = async function () {
+    var text = $('send').value, bytes;
+    if ($('sendAs').value === 'hex') {
+        var parts = text.trim() ? text.trim().split(/[\s,]+/).map(function (h) { return parseInt(h, 16); }) : [];
+        if (parts.some(function (b) { return isNaN(b) || b < 0 || b > 255; })) {
+            event('not hex bytes: ' + text);
+            return;
+        }
+        bytes = new Uint8Array(parts);
+    } else {
+        bytes = new TextEncoder().encode(text + JSON.parse('"' + $('ending').value + '"'));
+    }
+    var writer = port.writable.getWriter();
+    try {
+        await writer.write(bytes);
+        bytesOut += bytes.length;
+        if ($('echo').checked) {
+            show('out', view() === 'hex' ? hex(bytes) + ' ' : new TextDecoder().decode(bytes));
+        }
+        $('send').value = '';
+    } catch (e) {
+        event('write failed: ' + e.name + ': ' + e.message);
+    } finally {
+        writer.releaseLock();
+    }
+};
+$('send').onkeydown = function (e) { if (e.key === 'Enter') { $('sendButton').onclick(); } };
+$('clear').onclick = function () { $('terminal').innerHTML = ''; bytesIn = bytesOut = 0; lastKind = ''; show('ev', ''); };
+
+if (navigator.serial) {
+    navigator.serial.onconnect = function (e) { event('connected: ' + describe(e.target)); listGranted(); };
+    navigator.serial.ondisconnect = function (e) {
+        event('disconnected: ' + describe(e.target));
+        if (e.target === port) {
+            setOpen(false);
+        }
+        listGranted();
+    };
+    listGranted();
+    event('Web Serial is available. Choose a port to begin.');
+} else {
+    event('This browser has no Web Serial.');
+}
+</script>
+</body></html>

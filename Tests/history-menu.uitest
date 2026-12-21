@@ -1,0 +1,23 @@
+#!/usr/bin/env run_uitest
+# Browser: right-clicking Back shows the pages behind it, and choosing one
+# goes there.
+#
+# Run with: run_uitest Tests/history-menu.uitest (Browser installed in SYSTEM)
+
+shell "/System/Applications/Browser.app/Browser -RestoreSession NO file://${testdir}/Fixtures/session-one.html >/dev/null 2>&1 &"
+wait 5s
+target application "Browser"
+wait until window "Session One" timeout 30s
+select menu "File/Open Location…"
+shell "sleep 0.3; xdotool type --delay 1 'file://${testdir}/Fixtures/session-two.html'"
+press key "Return"
+wait until window "Session Two" timeout 15s
+
+# The toolbar's Back is a segment, not a widget of its own: DriveUI finds it.
+shell "/System/Library/Tools/drive_ui --pid $(pgrep -x Browser) rightclick --text Back --class NSSegment"
+wait 1s
+shell "/System/Library/Tools/drive_ui --pid $(pgrep -x Browser) click --text 'Session One' --class NSMenuItem"
+wait until window "Session One" timeout 10s
+
+select menu "Browser/Quit Browser"
+wait until not exists application "Browser" timeout 20s

@@ -1,0 +1,21 @@
+<!DOCTYPE html>
+<html>
+<head>
+<title>Scriptlets</title>
+<script>
+/* Runs before anything else of the page: the scriptlets must already be
+   in place. */
+window.adsEnabled = true;
+let wall = 'shown';
+try {
+    if (window.showAdWall) {
+        wall = 'shown';
+    }
+} catch (e) {
+    wall = 'stopped';
+}
+document.title = 'ads ' + (window.adsEnabled ? 'on' : 'off') + ', wall ' + wall;
+</script>
+</head>
+<body><p>Scriptlet test.</p></body>
+</html>

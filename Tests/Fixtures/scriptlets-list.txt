@@ -1,0 +1,3 @@
+! A filter list in uBlock Origin's syntax, for Tests/scriptlets.uitest.
+127.0.0.1##+js(set, adsEnabled, false)
+127.0.0.1##+js(aopr, showAdWall)

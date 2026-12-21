@@ -1,0 +1,12 @@
+<!DOCTYPE html>
+<html><head><meta charset="utf-8"><title>Popup opener</title></head>
+<body style="margin:0">
+<!-- Opens a window as soon as it loads, which is to be blocked, and again
+     when clicked, which is to open. -->
+<button id="open" style="width:100vw;height:100vh;font-size:24px">Open a window</button>
+<script>
+var child = location.href.replace("popup-opener.html", "popup-child.html");
+window.open(child, "_blank");
+document.getElementById("open").onclick = function () { window.open(child, "_blank"); };
+</script>
+</body></html>

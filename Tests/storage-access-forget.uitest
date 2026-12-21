@@ -1,0 +1,66 @@
+#!/usr/bin/env run_uitest
+# Browser: clearing a site takes back the storage access it was allowed,
+# so the next time it asks, the question is shown again.
+#
+# Run with: run_uitest Tests/storage-access-forget.uitest (Browser installed in SYSTEM)
+
+shell "${testdir}/Fixtures/serve.sh ${testdir}/Fixtures/storage-access.html 8773 >/dev/null 2>&1 &"
+shell "${testdir}/Fixtures/serve.sh ${testdir}/Fixtures/storage-access-frame.html 8774 >/dev/null 2>&1 &"
+shell "/System/Applications/Browser.app/Browser -RestoreSession NO >/dev/null 2>&1 &"
+wait 5s
+target application "Browser"
+wait until window "New Tab" timeout 30s
+
+# Clear the frame's site first, so that no earlier run's grant is left.
+select menu "File/Open Location…"
+shell "sleep 0.3; xdotool type --delay 1 'http://localhost:8774/'"
+press key "Return"
+wait until window "Frame site" timeout 20s
+click button "Not secure"
+wait until button "Clear Site Now" timeout 10s
+click button "Clear Site Now"
+wait 2s
+click button "Done"
+wait 1s
+
+# Used directly (WebKit asks only then), asked, allowed.
+hover textfield "http://localhost:8774/"
+shell "xdotool mousemove_relative 0 200 sleep 0.3 mousedown 1 sleep 0.2 mouseup 1"
+wait until window "Frame site visited" timeout 10s
+select menu "File/Open Location…"
+shell "sleep 0.3; xdotool type --delay 1 'http://127.0.0.1:8773/'"
+press key "Return"
+wait until window "Storage access not asked" timeout 20s
+hover textfield "http://127.0.0.1:8773/"
+shell "xdotool mousemove_relative 0 200 sleep 0.3 mousedown 1 sleep 0.2 mouseup 1"
+wait until text contains "to use its cookies and website data" timeout 15s
+click button "Allow"
+wait until window "Storage access granted" timeout 10s
+
+# Cleared again: the next request is asked about again.
+select menu "File/Open Location…"
+shell "sleep 0.3; xdotool type --delay 1 'http://localhost:8774/'"
+press key "Return"
+wait until window "Frame site" timeout 20s
+click button "Not secure"
+wait until button "Clear Site Now" timeout 10s
+click button "Clear Site Now"
+wait 2s
+click button "Done"
+wait 1s
+hover textfield "http://localhost:8774/"
+shell "xdotool mousemove_relative 0 200 sleep 0.3 mousedown 1 sleep 0.2 mouseup 1"
+wait until window "Frame site visited" timeout 10s
+select menu "File/Open Location…"
+shell "sleep 0.3; xdotool type --delay 1 'http://127.0.0.1:8773/'"
+press key "Return"
+wait until window "Storage access not asked" timeout 20s
+hover textfield "http://127.0.0.1:8773/"
+shell "xdotool mousemove_relative 0 200 sleep 0.3 mousedown 1 sleep 0.2 mouseup 1"
+wait until text contains "to use its cookies and website data" timeout 15s
+click button "Don't Allow"
+wait until window "Storage access denied" timeout 10s
+
+select menu "Browser/Quit Browser"
+wait until not exists application "Browser" timeout 20s
+shell "pkill -f Fixtures/serve"
