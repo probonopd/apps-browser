@@ -23,8 +23,8 @@ concurrency:
   cancel-in-progress: true
 
 env:
-  FRAMEWORK_REPO: probonopd/webkit-framework
-  FRAMEWORK_REF: port-dev
+  FRAMEWORK_REPO: webkit-on-gnustep/webkit-framework
+  FRAMEWORK_REF: main
 
 jobs:
   freebsd:
