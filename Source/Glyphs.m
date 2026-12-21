@@ -94,10 +94,19 @@ NSImage *BGGlyphImage(BGGlyph glyph, CGFloat side)
 NSImage *BGGlyphImageInColor(BGGlyph glyph, CGFloat side, NSColor *color)
 {
     static NSMutableDictionary *cache = nil;
-    NSString *key = [NSString stringWithFormat:@"%d-%g-%@", (int)glyph, side,
-                                               color ? [color description] : @""];
-    NSImage *image = [cache objectForKey:key];
+    NSString *key;
+    NSImage *image;
     NSRect r = NSMakeRect(0, 0, side, side);
+
+    /* The theme's own text color, so the glyphs stay visible on its dark
+       buttons as well as its light ones. Resolved here, and part of the
+       cache key, because the image keeps the color it was drawn with. */
+    if (!color) {
+        color = [NSColor controlTextColor];
+    }
+    key = [NSString stringWithFormat:@"%d-%g-%@", (int)glyph, side,
+                                     [color description]];
+    image = [cache objectForKey:key];
 
     if (image) {
         return image;
@@ -107,7 +116,7 @@ NSImage *BGGlyphImageInColor(BGGlyph glyph, CGFloat side, NSColor *color)
     }
     image = [[[NSImage alloc] initWithSize:r.size] autorelease];
     [image lockFocus];
-    [(color ? color : [NSColor colorWithCalibratedWhite:0.25 alpha:1.0]) set];
+    [color set];
     switch (glyph) {
     case BGBack:
         BGDrawArrow(NSInsetRect(r, side * 0.2, side * 0.12), YES);

@@ -113,6 +113,26 @@ static NSMutableArray *sWindows = nil;
     return _private ? [t stringByAppendingString:@" (Private)"] : t;
 }
 
+/* A fixed 1100x800 is taller than a 1280x800 screen once the menu bar and the
+   Dock are taken off, and a window squeezed by the window manager loses its
+   title bar text and cannot be dragged when it has a toolbar. So the first
+   size is cut to 90% of the usable screen, measured on the finished window
+   because the toolbar adds its own height to the frame. The top left stays
+   where it was cascaded to. */
+- (void)_fitWindowToScreen
+{
+    NSRect visible = [[NSScreen mainScreen] visibleFrame];
+    NSRect frame = [_window frame];
+    CGFloat w = MIN(NSWidth(frame), NSWidth(visible) * 0.9);
+    CGFloat h = MIN(NSHeight(frame), NSHeight(visible) * 0.9);
+
+    if (w < NSWidth(frame) || h < NSHeight(frame)) {
+        frame.origin.y += NSHeight(frame) - h;
+        frame.size = NSMakeSize(w, h);
+        [_window setFrame:frame display:NO];
+    }
+}
+
 - (id)initPrivate:(BOOL)private
 {
     self = [super init];
@@ -159,6 +179,7 @@ static NSMutableArray *sWindows = nil;
         [_tabView setAutoresizingMask:NSViewWidthSizable | NSViewHeightSizable];
         [_tabView setDelegate:(id)self];
         [cv addSubview:_tabView];
+        [self _fitWindowToScreen];
         [self newTabReturningTab];
         return self;
     }
@@ -191,6 +212,7 @@ static NSMutableArray *sWindows = nil;
     BHInstallInWindow(self, _addressView, _urlField, _tabView);
     /* Last: the toolbar takes its height from the content area. */
     [_window setToolbar:[self _makeToolbar]];
+    [self _fitWindowToScreen];
 
     /* Create the first tab empty: the caller loads the start URL into it.
      * Going through -newTab: would load the home page first and that load
