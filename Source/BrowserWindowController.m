@@ -11,6 +11,7 @@
 #import "BrowserFeatures.h"
 #import "BookmarksHistory.h"
 #import "Glyphs.h"
+#import <GNUstepGUI/GSTheme.h>
 #import "ConnectionSecurity.h"
 #import "AppearanceMetrics.h"
 #import "SearchEngines.h"
@@ -213,6 +214,13 @@ static NSMutableArray *sWindows = nil;
     /* Last: the toolbar takes its height from the content area. */
     [_window setToolbar:[self _makeToolbar]];
     [self _fitWindowToScreen];
+    /* Switching Light and Dark activates the theme again. The toolbar
+       glyphs are images drawn in the theme's text color, so draw them
+       again in the new one. */
+    [[NSNotificationCenter defaultCenter] addObserver:self
+                                             selector:@selector(_themeDidActivate:)
+                                                 name:GSThemeDidActivateNotification
+                                               object:nil];
 
     /* Create the first tab empty: the caller loads the start URL into it.
      * Going through -newTab: would load the home page first and that load
@@ -480,6 +488,16 @@ static NSMutableArray *sWindows = nil;
 }
 
 /* ---- state sync ---- */
+
+- (void)_themeDidActivate:(NSNotification *)note
+{
+    [_navControl setImage:BGGlyphImage(BGBack, METRICS_BEVEL_ICON_SIDE) forSegment:0];
+    [_navControl setImage:BGGlyphImage(BGForward, METRICS_BEVEL_ICON_SIDE) forSegment:1];
+    [_navControl setNeedsDisplay:YES];
+    /* Reload or stop, the padlock and the tab strip: the same update a
+       page change makes. */
+    [self tabDidChangeState:nil];
+}
 
 - (void)tabDidChangeState:(BrowserTab *)tab
 {

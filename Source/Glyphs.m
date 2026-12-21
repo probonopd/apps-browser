@@ -104,6 +104,16 @@ NSImage *BGGlyphImageInColor(BGGlyph glyph, CGFloat side, NSColor *color)
     if (!color) {
         color = [NSColor controlTextColor];
     }
+    /* A system color such as controlTextColor is named: its description
+       stays "System controlTextColor" when the theme changes what it
+       resolves to. Key the cache, and draw, with the RGB it has now, so a
+       switch between Light and Dark gets glyphs in the new color. */
+    {
+        NSColor *rgb = [color colorUsingColorSpaceName:NSCalibratedRGBColorSpace];
+        if (rgb) {
+            color = rgb;
+        }
+    }
     key = [NSString stringWithFormat:@"%d-%g-%@", (int)glyph, side,
                                      [color description]];
     image = [cache objectForKey:key];
