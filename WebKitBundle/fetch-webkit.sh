@@ -29,7 +29,10 @@ aarch64|arm64) arch=arm64 ;;
 esac
 case "$(uname -s)" in
 Linux) platform=linux-$arch ;;
-FreeBSD|NextBSD) platform=freebsd$(uname -r | cut -d. -f1)-$arch ;;
+FreeBSD) platform=freebsd$(uname -r | cut -d. -f1)-$arch ;;
+# NextBSD has its own release numbers (27.x) but is built from FreeBSD 15,
+# which is what the engine is published for.
+NextBSD) platform=freebsd15-$arch ;;
 *) die "no WebKit engine for $(uname -s)" ;;
 esac
 
